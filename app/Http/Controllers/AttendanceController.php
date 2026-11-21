@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckInRequest;
+use App\Http\Requests\SyncOfficeRequest;
 use App\Services\AttendanceSandboxService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -32,15 +33,15 @@ class AttendanceController extends Controller
             'endpoints' => [
                 'state' => route('attendance.state', [], false),
                 'serverTime' => route('attendance.server-time', [], false),
+                'syncOffice' => route('attendance.office.sync', [], false),
                 'checkIn' => route('attendance.check-in', [], false),
+                'encryptedBlobBase' => '/api/attendance',
+                'purgeNow' => route('attendance.purge-now', [], false),
                 'reset' => route('attendance.reset', [], false),
             ],
         ]);
     }
 
-    /**
-     * Return current sandbox state as JSON.
-     */
     public function state(Request $request): JsonResponse
     {
         $startedAt = microtime(true);
@@ -54,9 +55,6 @@ class AttendanceController extends Controller
         ])->header('X-Attendance-Latency-Ms', (string) $latencyMs);
     }
 
-    /**
-     * Authoritative server clock endpoint for live client drift resynchronization.
-     */
     public function serverTime(): JsonResponse
     {
         $startedAt = microtime(true);
@@ -77,8 +75,27 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Process an anti-fraud check-in attempt.
-     * Returns HTTP 201 for VALID and HTTP 422 for REJECTED (still persisted to audit log).
+     * Reposition the visitor's simulated office location relative to their real-time GPS anchor.
+     */
+    public function syncOffice(SyncOfficeRequest $request): JsonResponse
+    {
+        $token = $this->attendanceService->resolveSandboxToken($request);
+        $validated = $request->validated();
+
+        $result = $this->attendanceService->syncSimulatedOffice(
+            $token,
+            (float) $validated['anchor_lat'],
+            (float) $validated['anchor_lng'],
+            (string) $validated['preset_key']
+        );
+
+        return response()
+            ->json($result)
+            ->header('X-Attendance-Latency-Ms', (string) $result['latency_ms']);
+    }
+
+    /**
+     * Process an anti-fraud check-in attempt with optional E2EE Timemark photo.
      */
     public function checkIn(CheckInRequest $request): JsonResponse
     {
@@ -94,7 +111,38 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Reset current visitor's Zero-Auth Sandbox back to initial pre-seeded records.
+     * Return raw encrypted ciphertext (.enc) for HRD client-side decryption or developer audit.
+     */
+    public function encryptedBlob(Request $request, int $attendance): JsonResponse
+    {
+        $token = $this->attendanceService->resolveSandboxToken($request);
+        $result = $this->attendanceService->getEncryptedBlobForAttendance($token, $attendance);
+
+        return response()
+            ->json($result['payload'], $result['http_status'])
+            ->header('X-E2EE-Server-Can-Decrypt', 'false');
+    }
+
+    /**
+     * Instant privacy wipe: immediately delete all encrypted photos & records for this visitor.
+     */
+    public function purgeNow(Request $request): JsonResponse
+    {
+        $token = $this->attendanceService->resolveSandboxToken($request);
+        $result = $this->attendanceService->purgeNow($token);
+
+        return response()->json([
+            'message' => "Semua data Anda ({$result['deleted_files']} foto terenkripsi & {$result['deleted_records']} riwayat) telah dihapus permanen dari server.",
+            'deleted_files' => $result['deleted_files'],
+            'deleted_records' => $result['deleted_records'],
+            'state' => $result['state'],
+            'trace' => $result['trace'],
+            'latency_ms' => $result['latency_ms'],
+        ]);
+    }
+
+    /**
+     * Reset visitor sandbox back to initial pre-seeded records.
      */
     public function reset(Request $request): JsonResponse
     {
@@ -103,7 +151,7 @@ class AttendanceController extends Controller
 
         return response()
             ->json([
-                'message' => 'Data sandbox berhasil direset ke kondisi awal (1 lokasi kantor + 4 log audit awal).',
+                'message' => 'Data demo berhasil dikembalikan ke kondisi awal (file terenkripsi lama juga dihapus).',
                 'state' => $result['state'],
                 'trace' => $result['trace'],
                 'latency_ms' => $result['latency_ms'],

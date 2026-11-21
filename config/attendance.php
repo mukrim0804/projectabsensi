@@ -5,24 +5,34 @@ return [
     |--------------------------------------------------------------------------
     | Server Authority Timezone
     |--------------------------------------------------------------------------
-    |
-    | Seluruh stempel waktu absensi (server_timestamp) selalu diterbitkan oleh
-    | server menggunakan zona waktu ini. Parameter waktu dari browser/klien
-    | diabaikan sepenuhnya untuk mencegah manipulasi jam perangkat.
-    |
     */
     'timezone' => env('ATTENDANCE_TIMEZONE', 'Asia/Makassar'),
     'timezone_label' => env('ATTENDANCE_TIMEZONE_LABEL', 'WITA (UTC+8)'),
 
     /*
     |--------------------------------------------------------------------------
-    | Default Pre-Seeded Office Perimeter
+    | Ephemeral E2EE Photo Vault Policy (Max 10 Minutes on Server)
     |--------------------------------------------------------------------------
+    | Foto Timemark dienkripsi End-to-End di browser (RSA-OAEP + AES-256-GCM)
+    | sebelum dikirim ke server, sehingga developer/server hanya melihat data
+    | biner acak (.enc). File otomatis dimusnahkan setelah 10 menit atau instan
+    | ketika pengguna menekan tombol "Hapus Data Sekarang".
+    */
+    'photo_ttl_minutes' => (int) env('ATTENDANCE_PHOTO_TTL_MINUTES', 10),
+    'max_encrypted_payload_bytes' => 650000,
+    'ephemeral_vault_dir' => storage_path('app/ephemeral_vault'),
+    'hrd_demo_pin' => 'HRD-2026',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Default Fallback Anchor & Office Radius
+    |--------------------------------------------------------------------------
+    | Digunakan otomatis hanya jika GPS browser tidak tersedia / izin ditolak.
     */
     'office' => [
-        'name' => 'Stasiun Kantor Pusat GeoField — Makassar',
-        'code' => 'STN-MKS-01',
-        'address' => 'Jl. Jend. Sudirman, Kec. Ujung Pandang, Makassar',
+        'name' => 'Kantor GeoField (Simulasi Jarak)',
+        'code' => 'STN-GF-01',
+        'address' => 'Titik kantor ditempatkan relatif terhadap lokasi GPS Anda',
         'latitude' => -5.1476650,
         'longitude' => 119.4327310,
         'radius_meters' => 100,
@@ -30,39 +40,43 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Field Survey Simulation Presets (HR 40-Second Test)
+    | Simulated Office Distance Presets (Relative to Real-Time User GPS)
     |--------------------------------------------------------------------------
-    | Koordinat dirancang presisi menggunakan proyeksi geodesi dari pusat
-    | kantor (-5.1476650, 119.4327310) dengan radius perimeter 100 meter.
     */
     'presets' => [
         [
             'key' => 'in_office',
             'label' => 'Dalam Kantor',
-            'short_label' => 'Dalam Kantor (15m)',
+            'short_label' => 'Kantor Dekat (~15m)',
             'badge' => '~15 m',
+            'distance_meters' => 15.0,
+            'bearing_deg' => 45.0,
             'expected_status' => 'VALID',
-            'description' => 'Area lobi & ruang kerja lantai 1, aman di dalam radius 100m.',
+            'description' => 'Kantor diletakkan 15 meter dari posisi GPS Anda (di dalam radius 100m).',
             'latitude' => -5.1475696,
             'longitude' => 119.4328267,
         ],
         [
             'key' => 'outside_radius',
             'label' => 'Luar Radius',
-            'short_label' => 'Luar Radius (150m)',
+            'short_label' => 'Kantor Agak Jauh (~150m)',
             'badge' => '~150 m',
+            'distance_meters' => 150.0,
+            'bearing_deg' => 45.0,
             'expected_status' => 'REJECTED',
-            'description' => 'Di seberang blok jalan (+50m melewati batas geofence 100m).',
+            'description' => 'Kantor digeser 150 meter dari GPS Anda (+50m melewati batas 100m).',
             'latitude' => -5.1467108,
             'longitude' => 119.4336890,
         ],
         [
             'key' => 'out_of_town',
             'label' => 'Luar Kota',
-            'short_label' => 'Luar Kota (5km)',
+            'short_label' => 'Kantor Luar Kota (~5km)',
             'badge' => '~5.0 km',
+            'distance_meters' => 5000.0,
+            'bearing_deg' => 45.0,
             'expected_status' => 'REJECTED',
-            'description' => 'Jauh di luar zona operasional kantor (~5.000m dari titik pusat).',
+            'description' => 'Kantor digeser 5 km dari posisi GPS Anda (jauh di luar batas).',
             'latitude' => -5.1158695,
             'longitude' => 119.4646553,
         ],
@@ -70,4 +84,6 @@ return [
 
     'default_employee_name' => 'Raka Mahendra',
     'clock_skew_warning_seconds' => 30,
+    'max_valid_per_day' => 1,
+    'max_rejected_per_day' => 2,
 ];

@@ -22,25 +22,22 @@ class HaversineCalculatorTest extends TestCase
         $this->assertSame(0.0, $distance);
     }
 
-    public function test_preset_coordinates_match_expected_distances(): void
+    public function test_destination_point_places_simulated_office_at_exact_distance(): void
     {
-        $officeLat = -5.1476650;
-        $officeLng = 119.4327310;
+        $anchorLat = -6.2087634;
+        $anchorLng = 106.8455990;
 
-        // Preset 1: Dalam Kantor (~15m)
-        $inOffice = $this->calculator->distanceMeters($officeLat, $officeLng, -5.1475696, 119.4328267);
-        $this->assertGreaterThanOrEqual(14.0, $inOffice);
-        $this->assertLessThanOrEqual(16.0, $inOffice);
+        foreach ([15.0, 150.0, 5000.0] as $targetMeters) {
+            $dest = $this->calculator->destinationPoint($anchorLat, $anchorLng, $targetMeters, 45.0);
+            $actual = $this->calculator->distanceMeters(
+                $anchorLat,
+                $anchorLng,
+                $dest['latitude'],
+                $dest['longitude']
+            );
 
-        // Preset 2: Luar Radius (~150m)
-        $outsideRadius = $this->calculator->distanceMeters($officeLat, $officeLng, -5.1467108, 119.4336890);
-        $this->assertGreaterThanOrEqual(149.0, $outsideRadius);
-        $this->assertLessThanOrEqual(151.0, $outsideRadius);
-
-        // Preset 3: Luar Kota (~5000m)
-        $outOfTown = $this->calculator->distanceMeters($officeLat, $officeLng, -5.1158695, 119.4646553);
-        $this->assertGreaterThanOrEqual(4980.0, $outOfTown);
-        $this->assertLessThanOrEqual(5020.0, $outOfTown);
+            $this->assertEqualsWithDelta($targetMeters, $actual, 0.5);
+        }
     }
 
     public function test_coordinate_bounds_validation(): void

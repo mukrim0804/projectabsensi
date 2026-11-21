@@ -1,12 +1,11 @@
 /* ==========================================================================
-   GeoField Perimeter — Tampilan Sederhana & Ramah Pengguna Orang Tua
-   Identitas: Topographic Field Survey & Cartographic Perimeter
-   Palet:
+   GeoField Perimeter v3 — Real-Time GPS + Timemark E2EE + Elder-Friendly UI
+   Palet Topographic Field Survey:
      - Kertas Peta Topografi : #EFECE6
      - Panel Batu Tulis Gelap: #1E293B
-     - Oranye Suar Survei    : #EA580C (Batas radius 100m & DITOLAK)
-     - Hijau Hutan           : #0F766E (VALID / Bisa Absen)
-   Tipografi: Space Grotesk & JetBrains Mono (ukuran lega, kontras tinggi)
+     - Oranye Suar Survei    : #EA580C (Batas 100m & DITOLAK & Hapus Instan)
+     - Hijau Hutan           : #0F766E (VALID & Akses Kepegawaian Terbuka)
+   Tipografi: Space Grotesk & JetBrains Mono
    ========================================================================== */
 
 :root {
@@ -44,6 +43,10 @@
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 html,
 body {
     margin: 0;
@@ -58,7 +61,6 @@ body {
     overflow-x: hidden;
 }
 
-/* Garis kontur topografi yang sangat halus agar mata tidak lelah */
 body {
     background-image: url("data:image/svg+xml,%3Csvg width='360' height='360' viewBox='0 0 360 360' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23B8B0A2' stroke-opacity='0.22' stroke-width='1'%3E%3Cpath d='M-20 90 C 60 40, 150 130, 230 80 C 290 45, 330 95, 380 70'/%3E%3Cpath d='M-20 200 C 70 155, 165 235, 250 190 C 305 160, 340 210, 380 185'/%3E%3Cpath d='M-20 310 C 80 275, 175 340, 270 300 C 315 280, 345 315, 380 295'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -72,7 +74,6 @@ code {
     font-family: var(--font-mono);
 }
 
-/* Fokus keyboard jelas untuk aksesibilitas */
 button:focus-visible,
 input:focus-visible,
 summary:focus-visible {
@@ -81,40 +82,40 @@ summary:focus-visible {
 }
 
 /* ==========================================================================
-   TATA LETAK UTAMA (DESKTOP 2 KOLOM -> MOBILE 1 KOLOM RAPI)
+   MASTER SHELL
    ========================================================================== */
 .survey-shell {
     display: grid;
-    grid-template-columns: 430px minmax(0, 1fr);
+    grid-template-columns: 440px minmax(0, 1fr);
     min-height: 100vh;
 }
 
 /* ==========================================================================
-   PANEL KIRI: KONTROL BATU TULIS GELAP (#1E293B)
+   LEFT DARK SLATE CONSOLE (#1E293B)
    ========================================================================== */
 .instrument-console {
     background: var(--slate-800);
     color: var(--slate-100);
     border-right: 2px solid var(--slate-900);
-    padding: 22px 20px 32px;
+    padding: 20px 18px 34px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
 }
 
 .console-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 16px;
+    gap: 10px;
+    padding-bottom: 14px;
     border-bottom: 1.5px solid var(--slate-700);
 }
 
 .brand-lockup {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 11px;
     min-width: 0;
 }
 
@@ -132,7 +133,7 @@ summary:focus-visible {
 
 .brand-copy h1 {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: 1.22rem;
     font-weight: 700;
     color: #FFFFFF;
     line-height: 1.2;
@@ -140,7 +141,7 @@ summary:focus-visible {
 
 .brand-subtitle {
     margin: 3px 0 0;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     color: var(--slate-300);
 }
 
@@ -154,12 +155,12 @@ summary:focus-visible {
     align-items: center;
     gap: 6px;
     min-height: 44px;
-    padding: 8px 14px;
+    padding: 8px 13px;
     border-radius: 8px;
     border: 1.5px solid var(--slate-600);
     background: var(--slate-900);
     color: #FFFFFF;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
@@ -169,21 +170,51 @@ summary:focus-visible {
     border-color: var(--orange);
 }
 
-/* Kartu Langkah di Panel Kiri */
-.console-card {
-    background: rgba(15, 23, 42, 0.58);
-    border: 1.5px solid var(--slate-700);
-    border-radius: 10px;
-    padding: 16px;
+/* Jaminan Privasi */
+.privacy-pill {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 9px;
+    background: rgba(15, 118, 110, 0.25);
+    border: 1.5px solid var(--forest-bright);
+    color: #CCFBF1;
+    font-size: 0.86rem;
+    line-height: 1.42;
+}
+
+.privacy-pill svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #5EEAD4;
+}
+
+.privacy-pill strong {
+    color: #FFFFFF;
+}
+
+/* Console Step Card */
+.console-form-stack {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
+}
+
+.console-card {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1.5px solid var(--slate-700);
+    border-radius: 10px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
 }
 
 .step-head {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 11px;
 }
 
 .step-num {
@@ -202,7 +233,7 @@ summary:focus-visible {
 
 .step-title {
     margin: 0;
-    font-size: 1.08rem;
+    font-size: 1.05rem;
     font-weight: 700;
     color: #FFFFFF;
     line-height: 1.25;
@@ -210,35 +241,107 @@ summary:focus-visible {
 
 .step-sub {
     margin: 3px 0 0;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     color: var(--slate-300);
 }
 
 .step-sub strong {
-    color: #FDBA74;
+    color: #5EEAD4;
 }
 
-/* Tombol Pilihan Lokasi Besar & Nyaman */
+/* GPS Real-Time Status Row */
+.gps-status-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--slate-900);
+    border: 1.5px solid var(--slate-700);
+}
+
+.gps-status-box.is-live {
+    border-color: var(--forest-bright);
+}
+
+.gps-status-box.is-fallback {
+    border-color: var(--orange);
+}
+
+.gps-status-text {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.gps-status-text strong {
+    display: block;
+    font-size: 0.88rem;
+    color: #FFFFFF;
+}
+
+.gps-status-text span {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--slate-300);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gps-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--orange);
+    flex-shrink: 0;
+}
+
+.gps-status-box.is-live .gps-dot {
+    background: var(--forest-bright);
+    box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.25);
+}
+
+.btn-gps-refresh {
+    min-height: 40px;
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: 1.5px solid var(--forest-bright);
+    background: rgba(15, 118, 110, 0.3);
+    color: #FFFFFF;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.btn-gps-refresh:hover {
+    background: var(--forest);
+}
+
+/* Preset Jarak Kantor */
 .preset-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
 }
 
 .location-btn {
     width: 100%;
-    min-height: 62px;
+    min-height: 60px;
     text-align: left;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 11px 13px;
     border-radius: 9px;
     border: 2px solid var(--slate-700);
     background: var(--slate-800);
     color: #FFFFFF;
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .location-btn:hover {
@@ -251,7 +354,6 @@ summary:focus-visible {
     flex-shrink: 0;
     border-radius: 50%;
     border: 2.5px solid var(--slate-300);
-    background: transparent;
     position: relative;
 }
 
@@ -290,14 +392,120 @@ summary:focus-visible {
 }
 
 .location-btn__text strong {
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: 0.98rem;
     color: #FFFFFF;
 }
 
 .location-btn__text span {
-    font-size: 0.85rem;
+    font-size: 0.83rem;
     color: var(--slate-300);
+}
+
+/* ==========================================================================
+   KAMERA TIMEMARK (LANGKAH 2)
+   ========================================================================== */
+.camera-stage {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--slate-900);
+    border: 2px dashed var(--slate-600);
+    display: grid;
+    place-items: center;
+    position: relative;
+}
+
+.camera-stage.has-media {
+    border-style: solid;
+    border-color: var(--forest-bright);
+}
+
+.camera-video,
+.photo-preview-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.camera-video {
+    object-fit: cover;
+}
+
+.photo-preview-img {
+    object-fit: contain;
+    background: var(--slate-900);
+}
+
+.camera-placeholder {
+    text-align: center;
+    padding: 18px;
+    color: var(--slate-300);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.camera-placeholder strong {
+    font-size: 0.96rem;
+    color: #FFFFFF;
+}
+
+.camera-placeholder span {
+    font-size: 0.82rem;
+}
+
+.camera-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.btn-cam {
+    min-height: 46px;
+    padding: 10px 10px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 2px solid transparent;
+}
+
+.btn-cam--primary {
+    background: var(--slate-100);
+    color: var(--slate-900);
+}
+
+.btn-cam--snap {
+    background: var(--orange);
+    border-color: #FDBA74;
+    color: #FFFFFF;
+}
+
+.btn-cam--secondary {
+    background: var(--slate-800);
+    border-color: var(--slate-600);
+    color: #FFFFFF;
+}
+
+.btn-cam--secondary:hover {
+    border-color: var(--forest-bright);
+}
+
+.photo-ready-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 7px;
+    background: rgba(15, 118, 110, 0.28);
+    border: 1px solid var(--forest-bright);
+    font-size: 0.82rem;
+    color: #CCFBF1;
 }
 
 /* Input Nama & Tombol Absen Utama */
@@ -308,7 +516,7 @@ summary:focus-visible {
 }
 
 .input-wrap label {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 700;
     color: var(--slate-100);
 }
@@ -316,18 +524,39 @@ summary:focus-visible {
 .input-wrap input {
     width: 100%;
     min-height: 50px;
-    padding: 12px 14px;
+    padding: 11px 14px;
     border-radius: 8px;
     border: 2px solid var(--slate-600);
     background: var(--slate-900);
     color: #FFFFFF;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-weight: 600;
 }
 
 .input-wrap input:focus {
     border-color: var(--forest-bright);
     outline: none;
+}
+
+.input-wrap input.is-invalid {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.28);
+}
+
+.req-mark {
+    color: #FB923C;
+}
+
+.inline-field-error {
+    margin: 4px 0 0;
+    padding: 8px 11px;
+    border-radius: 7px;
+    background: rgba(234, 88, 12, 0.24);
+    border: 1.5px solid var(--orange);
+    color: #FFEDD5;
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.38;
 }
 
 .btn-checkin {
@@ -342,19 +571,14 @@ summary:focus-visible {
     border: 2px solid var(--forest-bright);
     background: var(--forest);
     color: #FFFFFF;
-    font-size: 1.08rem;
+    font-size: 1.06rem;
     font-weight: 700;
     cursor: pointer;
     box-shadow: 0 4px 0 #084C47;
-    transition: background 0.15s ease, transform 0.1s ease;
 }
 
 .btn-checkin:hover:not(:disabled) {
     background: #0D9488;
-}
-
-.btn-checkin:active {
-    transform: translateY(1px);
 }
 
 .btn-checkin.is-outside {
@@ -363,16 +587,38 @@ summary:focus-visible {
     box-shadow: 0 4px 0 #9A3412;
 }
 
-.btn-checkin.is-outside:hover:not(:disabled) {
-    background: var(--orange-dark);
-}
-
 .btn-checkin:disabled {
     opacity: 0.65;
     cursor: not-allowed;
 }
 
-/* Perbandingan Jam Besar & Jelas */
+.quota-hint {
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--slate-900);
+    border: 1px solid var(--slate-700);
+    font-size: 0.84rem;
+    color: var(--slate-300);
+    line-height: 1.42;
+}
+
+.quota-hint strong {
+    color: #FFFFFF;
+}
+
+.quota-hint.is-done {
+    border-color: var(--forest-bright);
+    background: rgba(15, 118, 110, 0.28);
+    color: #CCFBF1;
+}
+
+.quota-hint.is-warn {
+    border-color: var(--orange);
+    background: rgba(234, 88, 12, 0.24);
+    color: #FFEDD5;
+}
+
+/* Perbandingan Jam */
 .clock-head {
     display: flex;
     align-items: center;
@@ -386,14 +632,10 @@ summary:focus-visible {
     border-radius: 6px;
     border: 1px solid var(--slate-600);
     background: var(--slate-800);
-    color: var(--slate-100);
-    font-size: 0.82rem;
+    color: #FFFFFF;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
-}
-
-.link-console-btn:hover {
-    border-color: var(--forest-bright);
 }
 
 .clock-pair {
@@ -406,7 +648,7 @@ summary:focus-visible {
     background: var(--slate-900);
     border: 2px solid var(--slate-700);
     border-radius: 8px;
-    padding: 12px;
+    padding: 11px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -429,11 +671,10 @@ summary:focus-visible {
 
 .clock-box__time {
     font-family: var(--font-mono);
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     font-weight: 700;
     color: #FFFFFF;
     font-variant-numeric: tabular-nums;
-    line-height: 1.2;
 }
 
 .clock-box--server .clock-box__time {
@@ -452,11 +693,11 @@ summary:focus-visible {
 .tamper-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
 }
 
 .tamper-label {
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     color: var(--slate-300);
 }
 
@@ -473,7 +714,7 @@ summary:focus-visible {
     border: 1.5px solid var(--slate-600);
     background: var(--slate-800);
     color: #FFFFFF;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 700;
     cursor: pointer;
 }
@@ -497,34 +738,31 @@ summary:focus-visible {
     background: rgba(234, 88, 12, 0.24);
     border: 1.5px solid var(--orange);
     color: #FFEDD5;
-    font-size: 0.86rem;
-    line-height: 1.45;
+    font-size: 0.85rem;
 }
 
-/* Uji Tambahan Terlipat Rapi */
 .extra-test-box {
     border-top: 1px solid var(--slate-700);
-    padding-top: 12px;
+    padding-top: 10px;
 }
 
 .extra-test-box summary {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 600;
     color: var(--slate-300);
     cursor: pointer;
-    padding: 4px 0;
 }
 
 .extra-test-body {
     margin-top: 10px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
 }
 
 .coord-summary {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--slate-300);
 }
 
@@ -535,12 +773,12 @@ summary:focus-visible {
 .btn-edge-test {
     width: 100%;
     min-height: 44px;
-    padding: 9px 12px;
+    padding: 8px 12px;
     border-radius: 7px;
     border: 1.5px solid var(--orange);
     background: rgba(234, 88, 12, 0.14);
     color: #FFEDD5;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 700;
     cursor: pointer;
 }
@@ -551,22 +789,22 @@ summary:focus-visible {
 }
 
 /* ==========================================================================
-   AREA KANAN: KERTAS PETA TOPOGRAFI (#EFECE6)
+   RIGHT TOPOGRAPHIC WORKSPACE (#EFECE6)
    ========================================================================== */
 .topo-workspace {
-    padding: 24px 28px 64px;
+    padding: 22px 26px 68px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 18px;
     min-width: 0;
 }
 
 .topo-header {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 14px;
     padding-bottom: 16px;
     border-bottom: 2px solid var(--slate-800);
 }
@@ -574,7 +812,7 @@ summary:focus-visible {
 .office-badge {
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
     padding: 4px 10px;
     border-radius: 5px;
@@ -585,7 +823,7 @@ summary:focus-visible {
 
 .office-heading h2 {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.44rem;
     font-weight: 700;
     color: var(--ink);
     line-height: 1.25;
@@ -593,36 +831,42 @@ summary:focus-visible {
 
 .office-address {
     margin: 4px 0 0;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     color: var(--ink-muted);
+}
+
+.header-right-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
 .summary-pills {
     display: flex;
-    gap: 10px;
+    gap: 8px;
 }
 
 .summary-pill {
-    min-width: 96px;
-    padding: 10px 16px;
-    border-radius: 9px;
+    min-width: 82px;
+    padding: 8px 13px;
+    border-radius: 8px;
     background: var(--paper-card);
     border: 2px solid var(--paper-line-strong);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
 }
 
 .summary-pill span {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: var(--ink-muted);
 }
 
 .summary-pill strong {
     font-family: var(--font-mono);
-    font-size: 1.4rem;
+    font-size: 1.3rem;
     line-height: 1.1;
 }
 
@@ -644,13 +888,35 @@ summary:focus-visible {
     color: var(--orange-dark);
 }
 
-/* Pemberitahuan Hasil Absen (Besar & Jelas) */
+/* Tombol Instan Hapus Data Sekarang */
+.btn-purge-now {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 50px;
+    padding: 10px 15px;
+    border-radius: 9px;
+    border: 2px solid var(--orange-dark);
+    background: var(--orange-soft);
+    color: var(--orange-dark);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-purge-now:hover {
+    background: var(--orange-dark);
+    color: #FFFFFF;
+}
+
+/* Verdict Banner */
 .verdict-banner {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    padding: 16px 18px;
+    padding: 15px 17px;
     border-radius: 10px;
     border: 2.5px solid var(--forest);
     background: var(--forest-soft);
@@ -664,14 +930,14 @@ summary:focus-visible {
 .verdict-main {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
+    gap: 13px;
     min-width: 0;
 }
 
 .verdict-stamp {
     flex-shrink: 0;
     font-family: var(--font-mono);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 700;
     padding: 6px 12px;
     border-radius: 6px;
@@ -685,13 +951,13 @@ summary:focus-visible {
 
 .verdict-text strong {
     display: block;
-    font-size: 1.06rem;
+    font-size: 1.04rem;
     color: var(--ink);
 }
 
 .verdict-text p {
     margin: 4px 0 0;
-    font-size: 0.94rem;
+    font-size: 0.92rem;
     color: var(--ink-muted);
 }
 
@@ -709,7 +975,7 @@ summary:focus-visible {
     border: 1.5px solid var(--slate-800);
     background: var(--paper-card);
     color: var(--ink);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
 }
@@ -738,14 +1004,14 @@ summary:focus-visible {
     background: var(--slate-900);
     color: #E2E8F0;
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     line-height: 1.5;
     overflow-x: auto;
     max-height: 260px;
 }
 
 /* ==========================================================================
-   KARTU PETA INTERAKTIF LEAFLET
+   MAP CARD
    ========================================================================== */
 .map-card {
     background: var(--paper-card);
@@ -757,12 +1023,12 @@ summary:focus-visible {
 .map-card__top {
     background: var(--slate-800);
     color: #FFFFFF;
-    padding: 14px 16px;
+    padding: 13px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 10px;
 }
 
 .map-card__title {
@@ -772,11 +1038,11 @@ summary:focus-visible {
 }
 
 .map-card__title strong {
-    font-size: 1.02rem;
+    font-size: 1rem;
 }
 
 .map-card__title span {
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     color: var(--slate-300);
 }
 
@@ -792,7 +1058,7 @@ summary:focus-visible {
     border: 1.5px solid var(--slate-600);
     background: var(--slate-900);
     color: #FFFFFF;
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
 }
@@ -803,7 +1069,7 @@ summary:focus-visible {
 
 .perimeter-map {
     width: 100%;
-    height: 360px;
+    height: 340px;
     background: #E2DDD3;
     z-index: 1;
 }
@@ -814,7 +1080,7 @@ summary:focus-visible {
     border: 2px solid var(--orange) !important;
     border-radius: 6px !important;
     font-family: var(--font-mono) !important;
-    font-size: 0.82rem !important;
+    font-size: 0.8rem !important;
     font-weight: 700 !important;
     padding: 4px 9px !important;
 }
@@ -827,14 +1093,13 @@ summary:focus-visible {
     display: none !important;
 }
 
-/* Strip Jarak Sederhana di Bawah Peta */
 .distance-strip {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 14px;
-    padding: 14px 18px;
+    padding: 13px 18px;
     border-top: 2px solid var(--paper-line);
     background: var(--paper-card);
 }
@@ -846,19 +1111,121 @@ summary:focus-visible {
 }
 
 .distance-strip__label {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
     color: var(--ink-muted);
 }
 
 .distance-strip__value {
-    font-size: 1.05rem;
+    font-size: 1.04rem;
     font-weight: 700;
     color: var(--ink);
 }
 
 /* ==========================================================================
-   RIWAYAT ABSENSI (AUDIT LOG) — LEGA & MUDAH DIBACA
+   HRD / KEPEGAWAIAN E2EE VAULT BAR
+   ========================================================================== */
+.hrd-vault-bar {
+    background: var(--paper-card);
+    border: 2px solid var(--slate-800);
+    border-radius: 10px;
+    padding: 15px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.hrd-vault-bar.is-unlocked {
+    border-color: var(--forest);
+    background: var(--forest-soft);
+}
+
+.hrd-vault-bar__info {
+    flex: 1 1 320px;
+}
+
+.hrd-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 5px;
+    background: var(--slate-800);
+    color: #FFFFFF;
+    margin-bottom: 6px;
+}
+
+.hrd-vault-bar.is-unlocked .hrd-badge {
+    background: var(--forest);
+}
+
+.hrd-vault-bar__info p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--ink-muted);
+}
+
+.hrd-vault-bar__controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.hrd-pin-input {
+    width: 145px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 7px;
+    border: 2px solid var(--paper-line-strong);
+    background: #FFFFFF;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+}
+
+.btn-hrd {
+    min-height: 44px;
+    padding: 9px 15px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-hrd--unlock {
+    background: var(--slate-800);
+    color: #FFFFFF;
+}
+
+.btn-hrd--unlock:hover {
+    background: var(--forest);
+}
+
+.btn-hrd--lock {
+    background: var(--paper-card);
+    border-color: var(--slate-800);
+    color: var(--ink);
+}
+
+.hrd-pin-hint {
+    width: 100%;
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+}
+
+.hrd-pin-hint code {
+    font-weight: 700;
+    color: var(--ink);
+}
+
+/* ==========================================================================
+   AUDIT LOG TABLE
    ========================================================================== */
 .audit-card {
     background: var(--paper-card);
@@ -868,7 +1235,7 @@ summary:focus-visible {
 }
 
 .audit-card__head {
-    padding: 16px 18px;
+    padding: 15px 18px;
     border-bottom: 1.5px solid var(--paper-line);
     display: flex;
     align-items: center;
@@ -880,14 +1247,13 @@ summary:focus-visible {
 
 .audit-card__head h3 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.12rem;
     font-weight: 700;
-    color: var(--ink);
 }
 
 .audit-sub {
     margin: 3px 0 0;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: var(--ink-muted);
 }
 
@@ -906,7 +1272,7 @@ summary:focus-visible {
     background: transparent;
     padding: 6px 14px;
     border-radius: 6px;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 700;
     color: var(--ink-muted);
     cursor: pointer;
@@ -925,13 +1291,13 @@ summary:focus-visible {
 .audit-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
 }
 
 .audit-table thead th {
     text-align: left;
     padding: 12px 16px;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: var(--ink-muted);
     border-bottom: 1.5px solid var(--paper-line);
@@ -953,7 +1319,7 @@ summary:focus-visible {
 }
 
 @keyframes rowFlash {
-    0% { background-color: rgba(15, 118, 110, 0.2); }
+    0% { background-color: rgba(15, 118, 110, 0.22); }
     100% { background-color: transparent; }
 }
 
@@ -962,7 +1328,7 @@ summary:focus-visible {
 }
 
 @keyframes rowFlashReject {
-    0% { background-color: rgba(234, 88, 12, 0.2); }
+    0% { background-color: rgba(234, 88, 12, 0.22); }
     100% { background-color: transparent; }
 }
 
@@ -974,7 +1340,7 @@ summary:focus-visible {
 }
 
 .audit-time-sub {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--ink-muted);
     margin-top: 2px;
 }
@@ -982,7 +1348,7 @@ summary:focus-visible {
 .skew-pill {
     display: inline-block;
     margin-top: 6px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
     padding: 3px 8px;
     border-radius: 5px;
@@ -998,21 +1364,21 @@ summary:focus-visible {
 }
 
 .audit-loc-label {
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     color: var(--ink-muted);
     margin-top: 2px;
 }
 
 .audit-coord-sub {
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     color: var(--ink-muted);
     margin-top: 3px;
 }
 
 .audit-dist-main {
     font-family: var(--font-mono);
-    font-size: 0.98rem;
+    font-size: 0.96rem;
     font-weight: 700;
 }
 
@@ -1025,9 +1391,51 @@ summary:focus-visible {
 }
 
 .audit-dist-sub {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--ink-muted);
     margin-top: 2px;
+}
+
+.vault-row-box {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ttl-chip {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--slate-800);
+    color: #FDBA74;
+}
+
+.ttl-chip--purged {
+    background: var(--paper);
+    color: var(--ink-muted);
+    border: 1px solid var(--paper-line-strong);
+}
+
+.btn-vault-action {
+    min-height: 36px;
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1.5px solid var(--slate-800);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-vault-action--decrypt {
+    background: var(--forest);
+    border-color: var(--forest-dark);
+    color: #FFFFFF;
 }
 
 .status-pill {
@@ -1037,9 +1445,8 @@ summary:focus-visible {
     padding: 6px 12px;
     border-radius: 6px;
     font-family: var(--font-mono);
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    letter-spacing: 0.03em;
 }
 
 .status-pill--valid {
@@ -1055,20 +1462,99 @@ summary:focus-visible {
 .audit-empty {
     padding: 28px 18px;
     text-align: center;
-    font-size: 0.96rem;
+    font-size: 0.95rem;
     color: var(--ink-muted);
 }
 
 /* ==========================================================================
-   MOBILE STICKY DOCK (< 1040px)
+   MODAL INSPEKSI FOTO TERENKRIPSI (DEVELOPER VS KEPEGAWAIAN)
+   ========================================================================== */
+.vault-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+}
+
+.vault-modal[hidden] {
+    display: none;
+}
+
+.vault-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.72);
+}
+
+.vault-modal__card {
+    position: relative;
+    z-index: 1;
+    width: min(560px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--paper-card);
+    border: 2px solid var(--slate-900);
+    border-radius: 12px;
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.45);
+}
+
+.vault-modal__head {
+    padding: 14px 18px;
+    background: var(--paper);
+    border-bottom: 1.5px solid var(--paper-line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vault-modal__head strong {
+    font-size: 1.05rem;
+}
+
+.vault-modal__body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.cipher-box {
+    background: var(--slate-900);
+    color: #FDBA74;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    padding: 12px;
+    border-radius: 8px;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.decrypted-photo {
+    width: 100%;
+    border-radius: 8px;
+    border: 2px solid var(--forest);
+    display: block;
+}
+
+.verify-ok-box {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--forest-soft);
+    border: 1.5px solid var(--forest);
+    font-size: 0.86rem;
+    color: var(--ink);
+}
+
+/* ==========================================================================
+   MOBILE DOCK & SYSTEM LOG
    ========================================================================== */
 .mobile-dock {
     display: none;
 }
 
-/* ==========================================================================
-   SYSTEM LOG / PROOF INDICATOR SUDUT LAYAR
-   ========================================================================== */
 .syslog-widget {
     position: fixed;
     right: 18px;
@@ -1095,10 +1581,6 @@ summary:focus-visible {
     font-weight: 700;
     cursor: pointer;
     box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
-}
-
-.syslog-trigger:hover {
-    border-color: var(--forest-bright);
 }
 
 .beacon-dot {
@@ -1155,12 +1637,12 @@ summary:focus-visible {
 }
 
 .syslog-drawer__title strong {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: #FFFFFF;
 }
 
 .syslog-drawer__title span {
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     color: var(--slate-300);
 }
 
@@ -1188,7 +1670,7 @@ summary:focus-visible {
     flex-direction: column;
     gap: 9px;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
 }
 
 .syslog-entry {
@@ -1227,7 +1709,7 @@ summary:focus-visible {
 
 .syslog-entry__time {
     color: var(--slate-300);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
 }
 
 .syslog-entry__detail {
@@ -1237,7 +1719,7 @@ summary:focus-visible {
 }
 
 /* ==========================================================================
-   RESPONSIVE MOBILE — KONSISTEN, BESAR, TANPA OVERFLOW
+   RESPONSIVE MOBILE CONSISTENCY
    ========================================================================== */
 @media (max-width: 1039px) {
     .survey-shell {
@@ -1247,15 +1729,15 @@ summary:focus-visible {
     .instrument-console {
         border-right: none;
         border-bottom: 2px solid var(--slate-900);
-        padding: 18px 14px 20px;
+        padding: 16px 14px 20px;
     }
 
     .topo-workspace {
-        padding: 18px 14px 124px;
+        padding: 18px 14px 128px;
     }
 
     .perimeter-map {
-        height: 300px;
+        height: 295px;
     }
 
     .mobile-dock {
@@ -1282,7 +1764,7 @@ summary:focus-visible {
     }
 
     .mobile-dock__info strong {
-        font-size: 0.96rem;
+        font-size: 0.94rem;
         color: #FFFFFF;
         white-space: nowrap;
         overflow: hidden;
@@ -1290,7 +1772,7 @@ summary:focus-visible {
     }
 
     .mobile-dock__info span {
-        font-size: 0.84rem;
+        font-size: 0.82rem;
         color: #5EEAD4;
     }
 
@@ -1301,12 +1783,12 @@ summary:focus-visible {
     .mobile-dock__btn {
         flex-shrink: 0;
         min-height: 48px;
-        padding: 10px 20px;
+        padding: 10px 18px;
         border-radius: 8px;
         border: 2px solid var(--forest-bright);
         background: var(--forest);
         color: #FFFFFF;
-        font-size: 0.98rem;
+        font-size: 0.96rem;
         font-weight: 700;
         cursor: pointer;
     }
@@ -1324,7 +1806,11 @@ summary:focus-visible {
 
 @media (max-width: 720px) {
     .office-heading h2 {
-        font-size: 1.3rem;
+        font-size: 1.25rem;
+    }
+
+    .header-right-group {
+        width: 100%;
     }
 
     .summary-pills {
@@ -1333,6 +1819,11 @@ summary:focus-visible {
 
     .summary-pill {
         flex: 1;
+    }
+
+    .btn-purge-now {
+        width: 100%;
+        justify-content: center;
     }
 
     .verdict-banner {
@@ -1350,7 +1841,11 @@ summary:focus-visible {
         align-items: flex-start;
     }
 
-    /* Tabel Riwayat menjadi Kartu Besar & Rapi di Layar HP */
+    .hrd-pin-input,
+    .btn-hrd {
+        width: 100%;
+    }
+
     .audit-table thead {
         display: none;
     }
@@ -1388,5 +1883,9 @@ summary:focus-visible {
         color: var(--ink-muted);
         text-align: left;
         flex-shrink: 0;
+    }
+
+    .vault-row-box {
+        justify-content: flex-end;
     }
 }
