@@ -254,11 +254,14 @@ summary:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 11px 12px;
     border-radius: 8px;
     background: var(--slate-900);
     border: 1.5px solid var(--slate-700);
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .gps-status-box.is-live {
@@ -271,30 +274,40 @@ summary:focus-visible {
 
 .gps-status-text {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
+    flex: 1 1 190px;
+    min-width: 0;
+}
+
+.gps-status-text > div {
+    flex: 1;
     min-width: 0;
 }
 
 .gps-status-text strong {
     display: block;
     font-size: 0.88rem;
+    line-height: 1.3;
     color: #FFFFFF;
+    overflow-wrap: anywhere;
 }
 
 .gps-status-text span {
     display: block;
+    margin-top: 2px;
     font-family: var(--font-mono);
     font-size: 0.74rem;
+    line-height: 1.35;
     color: var(--slate-300);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .gps-dot {
     width: 11px;
     height: 11px;
+    margin-top: 4px;
     border-radius: 50%;
     background: var(--orange);
     flex-shrink: 0;
@@ -1805,6 +1818,10 @@ summary:focus-visible {
 }
 
 @media (max-width: 720px) {
+    .btn-gps-refresh {
+        width: 100%;
+    }
+
     .office-heading h2 {
         font-size: 1.25rem;
     }

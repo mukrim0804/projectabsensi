@@ -445,8 +445,8 @@
             (err) => {
                 const reason =
                     err.code === 1
-                        ? 'Izin GPS ditolak — memakai lokasi contoh'
-                        : 'GPS tidak terjangkau — memakai lokasi contoh';
+                        ? 'Izin GPS Ditolak (Lokasi Contoh)'
+                        : 'GPS Belum Aktif (Lokasi Contoh)';
                 useFallbackLocation(reason);
             },
             {
@@ -466,7 +466,7 @@
         setGpsUi(
             'FALLBACK_DEFAULT',
             reasonText,
-            `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)} (klik peta untuk geser)`
+            `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)} · Klik peta`
         );
 
         appendSysLog({
