@@ -1,0 +1,13 @@
+<?php
+
+use App\Http\Controllers\AttendanceController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [AttendanceController::class, 'index'])->name('attendance.index');
+
+Route::prefix('api/attendance')->name('attendance.')->group(function (): void {
+    Route::get('/state', [AttendanceController::class, 'state'])->name('state');
+    Route::get('/server-time', [AttendanceController::class, 'serverTime'])->name('server-time');
+    Route::post('/check-in', [AttendanceController::class, 'checkIn'])->name('check-in');
+    Route::post('/reset', [AttendanceController::class, 'reset'])->name('reset');
+});

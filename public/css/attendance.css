@@ -1,0 +1,1392 @@
+/* ==========================================================================
+   GeoField Perimeter — Tampilan Sederhana & Ramah Pengguna Orang Tua
+   Identitas: Topographic Field Survey & Cartographic Perimeter
+   Palet:
+     - Kertas Peta Topografi : #EFECE6
+     - Panel Batu Tulis Gelap: #1E293B
+     - Oranye Suar Survei    : #EA580C (Batas radius 100m & DITOLAK)
+     - Hijau Hutan           : #0F766E (VALID / Bisa Absen)
+   Tipografi: Space Grotesk & JetBrains Mono (ukuran lega, kontras tinggi)
+   ========================================================================== */
+
+:root {
+    --paper: #EFECE6;
+    --paper-card: #FAF8F4;
+    --paper-line: #CFC8BC;
+    --paper-line-strong: #A8A092;
+
+    --slate-900: #0F172A;
+    --slate-800: #1E293B;
+    --slate-700: #334155;
+    --slate-600: #475569;
+    --slate-300: #CBD5E1;
+    --slate-100: #F8FAFC;
+
+    --orange: #EA580C;
+    --orange-dark: #C2410C;
+    --orange-soft: #FFF1E8;
+
+    --forest: #0F766E;
+    --forest-dark: #115E59;
+    --forest-bright: #14B8A6;
+    --forest-soft: #E9F7F5;
+
+    --ink: #1C1917;
+    --ink-muted: #44403C;
+
+    --font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+}
+
+/* Garis kontur topografi yang sangat halus agar mata tidak lelah */
+body {
+    background-image: url("data:image/svg+xml,%3Csvg width='360' height='360' viewBox='0 0 360 360' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23B8B0A2' stroke-opacity='0.22' stroke-width='1'%3E%3Cpath d='M-20 90 C 60 40, 150 130, 230 80 C 290 45, 330 95, 380 70'/%3E%3Cpath d='M-20 200 C 70 155, 165 235, 250 190 C 305 160, 340 210, 380 185'/%3E%3Cpath d='M-20 310 C 80 275, 175 340, 270 300 C 315 280, 345 315, 380 295'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+button,
+input {
+    font-family: inherit;
+}
+
+code {
+    font-family: var(--font-mono);
+}
+
+/* Fokus keyboard jelas untuk aksesibilitas */
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+    outline: 3px solid var(--orange);
+    outline-offset: 2px;
+}
+
+/* ==========================================================================
+   TATA LETAK UTAMA (DESKTOP 2 KOLOM -> MOBILE 1 KOLOM RAPI)
+   ========================================================================== */
+.survey-shell {
+    display: grid;
+    grid-template-columns: 430px minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+/* ==========================================================================
+   PANEL KIRI: KONTROL BATU TULIS GELAP (#1E293B)
+   ========================================================================== */
+.instrument-console {
+    background: var(--slate-800);
+    color: var(--slate-100);
+    border-right: 2px solid var(--slate-900);
+    padding: 22px 20px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.console-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1.5px solid var(--slate-700);
+}
+
+.brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.brand-reticle {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: var(--slate-900);
+    border: 2px solid var(--orange);
+    color: var(--orange);
+    display: grid;
+    place-items: center;
+}
+
+.brand-copy h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    line-height: 1.2;
+}
+
+.brand-subtitle {
+    margin: 3px 0 0;
+    font-size: 0.85rem;
+    color: var(--slate-300);
+}
+
+.brand-subtitle code {
+    color: #5EEAD4;
+    font-weight: 700;
+}
+
+.btn-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--slate-600);
+    background: var(--slate-900);
+    color: #FFFFFF;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.btn-reset:hover {
+    border-color: var(--orange);
+}
+
+/* Kartu Langkah di Panel Kiri */
+.console-card {
+    background: rgba(15, 23, 42, 0.58);
+    border: 1.5px solid var(--slate-700);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.step-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.step-num {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--forest);
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+}
+
+.step-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    line-height: 1.25;
+}
+
+.step-sub {
+    margin: 3px 0 0;
+    font-size: 0.88rem;
+    color: var(--slate-300);
+}
+
+.step-sub strong {
+    color: #FDBA74;
+}
+
+/* Tombol Pilihan Lokasi Besar & Nyaman */
+.preset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.location-btn {
+    width: 100%;
+    min-height: 62px;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 9px;
+    border: 2px solid var(--slate-700);
+    background: var(--slate-800);
+    color: #FFFFFF;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.location-btn:hover {
+    border-color: var(--slate-300);
+}
+
+.location-btn__radio {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 2.5px solid var(--slate-300);
+    background: transparent;
+    position: relative;
+}
+
+.location-btn.is-active .location-btn__radio::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: #FFFFFF;
+}
+
+.location-btn.is-active.location-btn--valid {
+    border-color: var(--forest-bright);
+    background: rgba(15, 118, 110, 0.38);
+}
+
+.location-btn.is-active.location-btn--valid .location-btn__radio {
+    border-color: #5EEAD4;
+    background: var(--forest);
+}
+
+.location-btn.is-active.location-btn--reject {
+    border-color: var(--orange);
+    background: rgba(234, 88, 12, 0.3);
+}
+
+.location-btn.is-active.location-btn--reject .location-btn__radio {
+    border-color: #FDBA74;
+    background: var(--orange);
+}
+
+.location-btn__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.location-btn__text strong {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #FFFFFF;
+}
+
+.location-btn__text span {
+    font-size: 0.85rem;
+    color: var(--slate-300);
+}
+
+/* Input Nama & Tombol Absen Utama */
+.input-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.input-wrap label {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--slate-100);
+}
+
+.input-wrap input {
+    width: 100%;
+    min-height: 50px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 2px solid var(--slate-600);
+    background: var(--slate-900);
+    color: #FFFFFF;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.input-wrap input:focus {
+    border-color: var(--forest-bright);
+    outline: none;
+}
+
+.btn-checkin {
+    width: 100%;
+    min-height: 56px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 18px;
+    border-radius: 9px;
+    border: 2px solid var(--forest-bright);
+    background: var(--forest);
+    color: #FFFFFF;
+    font-size: 1.08rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #084C47;
+    transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-checkin:hover:not(:disabled) {
+    background: #0D9488;
+}
+
+.btn-checkin:active {
+    transform: translateY(1px);
+}
+
+.btn-checkin.is-outside {
+    background: var(--orange);
+    border-color: #FB923C;
+    box-shadow: 0 4px 0 #9A3412;
+}
+
+.btn-checkin.is-outside:hover:not(:disabled) {
+    background: var(--orange-dark);
+}
+
+.btn-checkin:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+/* Perbandingan Jam Besar & Jelas */
+.clock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.link-console-btn {
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--slate-600);
+    background: var(--slate-800);
+    color: var(--slate-100);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.link-console-btn:hover {
+    border-color: var(--forest-bright);
+}
+
+.clock-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.clock-box {
+    background: var(--slate-900);
+    border: 2px solid var(--slate-700);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.clock-box--server {
+    border-color: var(--forest-bright);
+}
+
+.clock-box--client.is-tampered {
+    border-color: var(--orange);
+    background: rgba(234, 88, 12, 0.22);
+}
+
+.clock-box__label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--slate-300);
+}
+
+.clock-box__time {
+    font-family: var(--font-mono);
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.clock-box--server .clock-box__time {
+    color: #5EEAD4;
+}
+
+.clock-box--client.is-tampered .clock-box__time {
+    color: #FDBA74;
+}
+
+.clock-box__meta {
+    font-size: 0.78rem;
+    color: var(--slate-300);
+}
+
+.tamper-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tamper-label {
+    font-size: 0.86rem;
+    color: var(--slate-300);
+}
+
+.tamper-switches {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.tamper-btn {
+    min-height: 44px;
+    padding: 8px 6px;
+    border-radius: 7px;
+    border: 1.5px solid var(--slate-600);
+    background: var(--slate-800);
+    color: #FFFFFF;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tamper-btn.is-active {
+    background: #FFFFFF;
+    color: var(--slate-900);
+    border-color: #FFFFFF;
+}
+
+.tamper-btn.is-active[data-offset="-120"],
+.tamper-btn.is-active[data-offset="180"] {
+    background: var(--orange);
+    color: #FFFFFF;
+    border-color: #FDBA74;
+}
+
+.tamper-note {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(234, 88, 12, 0.24);
+    border: 1.5px solid var(--orange);
+    color: #FFEDD5;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+/* Uji Tambahan Terlipat Rapi */
+.extra-test-box {
+    border-top: 1px solid var(--slate-700);
+    padding-top: 12px;
+}
+
+.extra-test-box summary {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--slate-300);
+    cursor: pointer;
+    padding: 4px 0;
+}
+
+.extra-test-body {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.coord-summary {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--slate-300);
+}
+
+.coord-summary code {
+    color: #FFFFFF;
+}
+
+.btn-edge-test {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: 7px;
+    border: 1.5px solid var(--orange);
+    background: rgba(234, 88, 12, 0.14);
+    color: #FFEDD5;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-edge-test:hover {
+    background: var(--orange);
+    color: #FFFFFF;
+}
+
+/* ==========================================================================
+   AREA KANAN: KERTAS PETA TOPOGRAFI (#EFECE6)
+   ========================================================================== */
+.topo-workspace {
+    padding: 24px 28px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.topo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid var(--slate-800);
+}
+
+.office-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: var(--orange);
+    color: #FFFFFF;
+    margin-bottom: 6px;
+}
+
+.office-heading h2 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+}
+
+.office-address {
+    margin: 4px 0 0;
+    font-size: 0.95rem;
+    color: var(--ink-muted);
+}
+
+.summary-pills {
+    display: flex;
+    gap: 10px;
+}
+
+.summary-pill {
+    min-width: 96px;
+    padding: 10px 16px;
+    border-radius: 9px;
+    background: var(--paper-card);
+    border: 2px solid var(--paper-line-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.summary-pill span {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+}
+
+.summary-pill strong {
+    font-family: var(--font-mono);
+    font-size: 1.4rem;
+    line-height: 1.1;
+}
+
+.summary-pill--valid {
+    border-color: var(--forest);
+    background: var(--forest-soft);
+}
+
+.summary-pill--valid strong {
+    color: var(--forest);
+}
+
+.summary-pill--rejected {
+    border-color: var(--orange);
+    background: var(--orange-soft);
+}
+
+.summary-pill--rejected strong {
+    color: var(--orange-dark);
+}
+
+/* Pemberitahuan Hasil Absen (Besar & Jelas) */
+.verdict-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 18px;
+    border-radius: 10px;
+    border: 2.5px solid var(--forest);
+    background: var(--forest-soft);
+}
+
+.verdict-banner.is-rejected {
+    border-color: var(--orange);
+    background: var(--orange-soft);
+}
+
+.verdict-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+}
+
+.verdict-stamp {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: var(--forest);
+    color: #FFFFFF;
+}
+
+.verdict-banner.is-rejected .verdict-stamp {
+    background: var(--orange);
+}
+
+.verdict-text strong {
+    display: block;
+    font-size: 1.06rem;
+    color: var(--ink);
+}
+
+.verdict-text p {
+    margin: 4px 0 0;
+    font-size: 0.94rem;
+    color: var(--ink-muted);
+}
+
+.verdict-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-outline-ink {
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1.5px solid var(--slate-800);
+    background: var(--paper-card);
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-outline-ink:hover {
+    background: var(--slate-800);
+    color: #FFFFFF;
+}
+
+.btn-close-banner {
+    width: 40px;
+    height: 40px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.raw-json-box {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 9px;
+    background: var(--slate-900);
+    color: #E2E8F0;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    max-height: 260px;
+}
+
+/* ==========================================================================
+   KARTU PETA INTERAKTIF LEAFLET
+   ========================================================================== */
+.map-card {
+    background: var(--paper-card);
+    border: 2px solid var(--slate-800);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.map-card__top {
+    background: var(--slate-800);
+    color: #FFFFFF;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.map-card__title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.map-card__title strong {
+    font-size: 1.02rem;
+}
+
+.map-card__title span {
+    font-size: 0.84rem;
+    color: var(--slate-300);
+}
+
+.map-card__tools {
+    display: flex;
+    gap: 8px;
+}
+
+.map-btn {
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1.5px solid var(--slate-600);
+    background: var(--slate-900);
+    color: #FFFFFF;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.map-btn:hover {
+    border-color: var(--orange);
+}
+
+.perimeter-map {
+    width: 100%;
+    height: 360px;
+    background: #E2DDD3;
+    z-index: 1;
+}
+
+.distance-vector-tooltip {
+    background: var(--slate-900) !important;
+    color: #FFFFFF !important;
+    border: 2px solid var(--orange) !important;
+    border-radius: 6px !important;
+    font-family: var(--font-mono) !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    padding: 4px 9px !important;
+}
+
+.distance-vector-tooltip.is-valid {
+    border-color: var(--forest-bright) !important;
+}
+
+.distance-vector-tooltip::before {
+    display: none !important;
+}
+
+/* Strip Jarak Sederhana di Bawah Peta */
+.distance-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 14px 18px;
+    border-top: 2px solid var(--paper-line);
+    background: var(--paper-card);
+}
+
+.distance-strip__item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.distance-strip__label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+}
+
+.distance-strip__value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+/* ==========================================================================
+   RIWAYAT ABSENSI (AUDIT LOG) — LEGA & MUDAH DIBACA
+   ========================================================================== */
+.audit-card {
+    background: var(--paper-card);
+    border: 2px solid var(--paper-line-strong);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.audit-card__head {
+    padding: 16px 18px;
+    border-bottom: 1.5px solid var(--paper-line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: var(--paper);
+}
+
+.audit-card__head h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.audit-sub {
+    margin: 3px 0 0;
+    font-size: 0.88rem;
+    color: var(--ink-muted);
+}
+
+.filter-tabs {
+    display: inline-flex;
+    background: var(--paper-card);
+    border: 1.5px solid var(--paper-line-strong);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+}
+
+.filter-tab {
+    min-height: 40px;
+    border: none;
+    background: transparent;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    cursor: pointer;
+}
+
+.filter-tab.is-active {
+    background: var(--slate-800);
+    color: #FFFFFF;
+}
+
+.audit-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+}
+
+.audit-table thead th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    border-bottom: 1.5px solid var(--paper-line);
+    background: var(--paper-card);
+}
+
+.audit-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--paper-line);
+    vertical-align: top;
+}
+
+.audit-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.audit-table tbody tr.is-new-row {
+    animation: rowFlash 1.5s ease-out;
+}
+
+@keyframes rowFlash {
+    0% { background-color: rgba(15, 118, 110, 0.2); }
+    100% { background-color: transparent; }
+}
+
+.audit-table tbody tr.is-new-row-rejected {
+    animation: rowFlashReject 1.5s ease-out;
+}
+
+@keyframes rowFlashReject {
+    0% { background-color: rgba(234, 88, 12, 0.2); }
+    100% { background-color: transparent; }
+}
+
+.audit-time-main {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.audit-time-sub {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+}
+
+.skew-pill {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--orange-soft);
+    color: var(--orange-dark);
+    border: 1px solid var(--orange);
+}
+
+.audit-emp-name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.audit-loc-label {
+    font-size: 0.86rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+}
+
+.audit-coord-sub {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+    margin-top: 3px;
+}
+
+.audit-dist-main {
+    font-family: var(--font-mono);
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+.audit-dist-main--valid {
+    color: var(--forest);
+}
+
+.audit-dist-main--rejected {
+    color: var(--orange-dark);
+}
+
+.audit-dist-sub {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.status-pill--valid {
+    background: var(--forest);
+    color: #FFFFFF;
+}
+
+.status-pill--rejected {
+    background: var(--orange);
+    color: #FFFFFF;
+}
+
+.audit-empty {
+    padding: 28px 18px;
+    text-align: center;
+    font-size: 0.96rem;
+    color: var(--ink-muted);
+}
+
+/* ==========================================================================
+   MOBILE STICKY DOCK (< 1040px)
+   ========================================================================== */
+.mobile-dock {
+    display: none;
+}
+
+/* ==========================================================================
+   SYSTEM LOG / PROOF INDICATOR SUDUT LAYAR
+   ========================================================================== */
+.syslog-widget {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.syslog-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    border: 2px solid var(--slate-600);
+    background: var(--slate-900);
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
+}
+
+.syslog-trigger:hover {
+    border-color: var(--forest-bright);
+}
+
+.beacon-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--forest-bright);
+    display: inline-block;
+}
+
+.syslog-count {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--forest);
+    color: #FFFFFF;
+    display: inline-grid;
+    place-items: center;
+    font-size: 0.74rem;
+}
+
+.syslog-drawer {
+    width: min(410px, calc(100vw - 24px));
+    max-height: 60vh;
+    background: var(--slate-900);
+    color: var(--slate-100);
+    border: 2px solid var(--slate-600);
+    border-radius: 10px;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.48);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.syslog-drawer[hidden] {
+    display: none;
+}
+
+.syslog-drawer__head {
+    padding: 12px 14px;
+    background: var(--slate-800);
+    border-bottom: 1px solid var(--slate-700);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.syslog-drawer__title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.syslog-drawer__title strong {
+    font-size: 0.88rem;
+    color: #FFFFFF;
+}
+
+.syslog-drawer__title span {
+    font-size: 0.75rem;
+    color: var(--slate-300);
+}
+
+.syslog-drawer__actions {
+    display: flex;
+    gap: 6px;
+}
+
+.syslog-mini-btn {
+    min-height: 34px;
+    border: 1px solid var(--slate-600);
+    background: var(--slate-900);
+    color: #FFFFFF;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.syslog-list {
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+}
+
+.syslog-entry {
+    border-left: 4px solid var(--forest-bright);
+    background: rgba(30, 41, 59, 0.82);
+    border-radius: 0 6px 6px 0;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.syslog-entry--warn {
+    border-left-color: var(--orange);
+}
+
+.syslog-entry--fail {
+    border-left-color: #EF4444;
+}
+
+.syslog-entry__top {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.syslog-entry__step {
+    font-weight: 700;
+    color: #5EEAD4;
+}
+
+.syslog-entry--warn .syslog-entry__step,
+.syslog-entry--fail .syslog-entry__step {
+    color: #FDBA74;
+}
+
+.syslog-entry__time {
+    color: var(--slate-300);
+    font-size: 0.72rem;
+}
+
+.syslog-entry__detail {
+    color: #F1F5F9;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+/* ==========================================================================
+   RESPONSIVE MOBILE — KONSISTEN, BESAR, TANPA OVERFLOW
+   ========================================================================== */
+@media (max-width: 1039px) {
+    .survey-shell {
+        grid-template-columns: 1fr;
+    }
+
+    .instrument-console {
+        border-right: none;
+        border-bottom: 2px solid var(--slate-900);
+        padding: 18px 14px 20px;
+    }
+
+    .topo-workspace {
+        padding: 18px 14px 124px;
+    }
+
+    .perimeter-map {
+        height: 300px;
+    }
+
+    .mobile-dock {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1100;
+        padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+        background: var(--slate-900);
+        border-top: 2px solid var(--slate-700);
+        box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.36);
+    }
+
+    .mobile-dock__info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .mobile-dock__info strong {
+        font-size: 0.96rem;
+        color: #FFFFFF;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mobile-dock__info span {
+        font-size: 0.84rem;
+        color: #5EEAD4;
+    }
+
+    .mobile-dock__info span.is-outside {
+        color: #FDBA74;
+    }
+
+    .mobile-dock__btn {
+        flex-shrink: 0;
+        min-height: 48px;
+        padding: 10px 20px;
+        border-radius: 8px;
+        border: 2px solid var(--forest-bright);
+        background: var(--forest);
+        color: #FFFFFF;
+        font-size: 0.98rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .mobile-dock__btn.is-outside {
+        background: var(--orange);
+        border-color: #FB923C;
+    }
+
+    .syslog-widget {
+        right: 12px;
+        bottom: 84px;
+    }
+}
+
+@media (max-width: 720px) {
+    .office-heading h2 {
+        font-size: 1.3rem;
+    }
+
+    .summary-pills {
+        width: 100%;
+    }
+
+    .summary-pill {
+        flex: 1;
+    }
+
+    .verdict-banner {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .verdict-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .distance-strip {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    /* Tabel Riwayat menjadi Kartu Besar & Rapi di Layar HP */
+    .audit-table thead {
+        display: none;
+    }
+
+    .audit-table,
+    .audit-table tbody,
+    .audit-table tr,
+    .audit-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .audit-table tbody tr {
+        padding: 14px 16px;
+        border-bottom: 2px solid var(--paper-line);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .audit-table tbody td {
+        padding: 0;
+        border-bottom: none;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: right;
+    }
+
+    .audit-table tbody td::before {
+        content: attr(data-label);
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--ink-muted);
+        text-align: left;
+        flex-shrink: 0;
+    }
+}
