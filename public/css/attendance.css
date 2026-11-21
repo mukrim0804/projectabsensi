@@ -87,6 +87,8 @@ summary:focus-visible {
 .survey-shell {
     display: grid;
     grid-template-columns: 440px minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
     min-height: 100vh;
 }
 
@@ -101,6 +103,8 @@ summary:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .console-header {
@@ -110,6 +114,7 @@ summary:focus-visible {
     gap: 10px;
     padding-bottom: 14px;
     border-bottom: 1.5px solid var(--slate-700);
+    min-width: 0;
 }
 
 .brand-lockup {
@@ -117,6 +122,12 @@ summary:focus-visible {
     align-items: center;
     gap: 11px;
     min-width: 0;
+    flex: 1;
+}
+
+.brand-copy {
+    min-width: 0;
+    flex: 1;
 }
 
 .brand-reticle {
@@ -137,12 +148,14 @@ summary:focus-visible {
     font-weight: 700;
     color: #FFFFFF;
     line-height: 1.2;
+    overflow-wrap: anywhere;
 }
 
 .brand-subtitle {
     margin: 3px 0 0;
     font-size: 0.84rem;
     color: var(--slate-300);
+    overflow-wrap: anywhere;
 }
 
 .brand-subtitle code {
@@ -182,6 +195,14 @@ summary:focus-visible {
     color: #CCFBF1;
     font-size: 0.86rem;
     line-height: 1.42;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.privacy-pill > span {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
 }
 
 .privacy-pill svg {
@@ -199,6 +220,8 @@ summary:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .console-card {
@@ -209,12 +232,20 @@ summary:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 13px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .step-head {
     display: flex;
     align-items: flex-start;
     gap: 11px;
+    min-width: 0;
+}
+
+.step-head > div {
+    min-width: 0;
+    flex: 1;
 }
 
 .step-num {
@@ -1887,17 +1918,41 @@ summary:focus-visible {
    ========================================================================== */
 @media (max-width: 1039px) {
     .survey-shell {
-        grid-template-columns: 1fr;
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: clip;
     }
 
     .instrument-console {
+        width: 100%;
+        max-width: 100%;
         border-right: none;
         border-bottom: 2px solid var(--slate-900);
         padding: 16px 14px 20px;
     }
 
     .topo-workspace {
-        padding: 18px 14px 128px;
+        width: 100%;
+        max-width: 100%;
+        padding: 18px 14px 132px;
+    }
+
+    .console-card,
+    .map-card,
+    .hrd-vault-bar,
+    .audit-card,
+    .verdict-banner,
+    .raw-json-box {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .location-btn__text {
+        min-width: 0;
+        flex: 1;
+        overflow-wrap: anywhere;
     }
 
     .perimeter-map {
@@ -1966,11 +2021,25 @@ summary:focus-visible {
         right: 12px;
         bottom: 84px;
     }
+
+    .syslog-trigger {
+        min-height: 38px;
+        padding: 7px 12px;
+        font-size: 0.74rem;
+    }
 }
 
 @media (max-width: 720px) {
     .btn-gps-refresh {
         width: 100%;
+    }
+
+    .clock-box__time {
+        font-size: 1.16rem;
+    }
+
+    .brand-copy h1 {
+        font-size: 1.08rem;
     }
 
     .office-heading h2 {
