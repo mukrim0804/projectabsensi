@@ -1562,6 +1562,157 @@ summary:focus-visible {
 }
 
 /* ==========================================================================
+   POP-UP KONFIRMASI HASIL ABSENSI (BERHASIL / GAGAL — RAMAH ORANG TUA)
+   ========================================================================== */
+.result-modal__card {
+    width: min(460px, 100%);
+    border-width: 3px;
+    border-color: var(--forest);
+    animation: popInModal 0.18s ease-out;
+}
+
+.result-modal__card.is-rejected {
+    border-color: var(--orange);
+}
+
+@keyframes popInModal {
+    from {
+        opacity: 0;
+        transform: scale(0.95) translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.result-modal__body {
+    padding: 26px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+}
+
+.result-modal__icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: var(--forest);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 8px var(--forest-soft);
+}
+
+.result-modal__card.is-rejected .result-modal__icon {
+    background: var(--orange);
+    box-shadow: 0 0 0 8px var(--orange-soft);
+}
+
+.result-modal__badge {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--forest-soft);
+    color: var(--forest);
+    border: 1.5px solid var(--forest);
+}
+
+.result-modal__card.is-rejected .result-modal__badge {
+    background: var(--orange-soft);
+    color: var(--orange-dark);
+    border-color: var(--orange);
+}
+
+.result-modal__title {
+    margin: 0;
+    font-size: 1.32rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+}
+
+.result-modal__msg {
+    margin: 0;
+    font-size: 0.98rem;
+    color: var(--ink-muted);
+    line-height: 1.5;
+}
+
+.result-modal__meta {
+    width: 100%;
+    text-align: left;
+    background: var(--paper);
+    border: 1.5px solid var(--paper-line-strong);
+    border-radius: 9px;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.88rem;
+}
+
+.result-meta-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.result-meta-row span {
+    color: var(--ink-muted);
+}
+
+.result-meta-row strong {
+    font-family: var(--font-mono);
+    color: var(--ink);
+    text-align: right;
+}
+
+.result-modal__actions {
+    width: 100%;
+    margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.btn-result {
+    flex: 1 1 160px;
+    min-height: 50px;
+    padding: 12px 16px;
+    border-radius: 9px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 2px solid transparent;
+}
+
+.btn-result--primary {
+    background: var(--forest);
+    color: #FFFFFF;
+}
+
+.result-modal__card.is-rejected .btn-result--primary {
+    background: var(--orange);
+}
+
+.btn-result--secondary {
+    background: var(--paper);
+    border-color: var(--slate-800);
+    color: var(--ink);
+}
+
+.btn-result--secondary:hover {
+    background: var(--slate-800);
+    color: #FFFFFF;
+}
+
+/* ==========================================================================
    MOBILE DOCK & SYSTEM LOG
    ========================================================================== */
 .mobile-dock {

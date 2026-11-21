@@ -127,6 +127,17 @@
         vaultModalBody: document.getElementById('vaultModalBody'),
         btnCloseVaultModal: document.getElementById('btnCloseVaultModal'),
 
+        resultModal: document.getElementById('resultModal'),
+        resultModalBackdrop: document.getElementById('resultModalBackdrop'),
+        resultModalCard: document.getElementById('resultModalCard'),
+        resultModalIcon: document.getElementById('resultModalIcon'),
+        resultModalBadge: document.getElementById('resultModalBadge'),
+        resultModalTitle: document.getElementById('resultModalTitle'),
+        resultModalMsg: document.getElementById('resultModalMsg'),
+        resultModalMeta: document.getElementById('resultModalMeta'),
+        btnResultScrollAudit: document.getElementById('btnResultScrollAudit'),
+        btnCloseResultModal: document.getElementById('btnCloseResultModal'),
+
         mobileDockPreset: document.getElementById('mobileDockPreset'),
         mobileDockDist: document.getElementById('mobileDockDist'),
         btnMobileCheckIn: document.getElementById('btnMobileCheckIn'),
@@ -1356,6 +1367,42 @@
     /* ======================================================================
        VERDICT BANNER & SYSTEM LOG
        ====================================================================== */
+    function closeResultModal() {
+        if (dom.resultModal) {
+            dom.resultModal.hidden = true;
+        }
+    }
+
+    function openResultPopup({ isValid, badgeText, title, message, metaRows = [], showAuditButton = false }) {
+        if (!dom.resultModal) return;
+
+        dom.resultModalCard.classList.toggle('is-rejected', !isValid);
+        dom.resultModalIcon.innerHTML = isValid
+            ? '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+            : '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" stroke="none"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
+        dom.resultModalBadge.textContent = badgeText || (isValid ? 'ABSEN VALID' : 'ABSEN DITOLAK');
+        dom.resultModalTitle.textContent = title;
+        dom.resultModalMsg.textContent = message;
+
+        if (metaRows.length > 0) {
+            dom.resultModalMeta.innerHTML = metaRows
+                .map(
+                    ([label, value]) =>
+                        `<div class="result-meta-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`
+                )
+                .join('');
+            dom.resultModalMeta.hidden = false;
+        } else {
+            dom.resultModalMeta.innerHTML = '';
+            dom.resultModalMeta.hidden = true;
+        }
+
+        dom.btnResultScrollAudit.hidden = !showAuditButton;
+        dom.resultModal.hidden = false;
+        dom.btnCloseResultModal.focus();
+    }
+
     function showVerdict({ isValid, headline, detail, rawPayload = null }) {
         dom.verdictBanner.hidden = false;
         dom.verdictBanner.classList.toggle('is-rejected', !isValid);
@@ -1418,17 +1465,28 @@
 
         const employeeName = (dom.employeeNameInput.value || '').trim();
         if (!overridePayload && !validateEmployeeName('melakukan absen')) {
+            const msg = 'Silakan ketik Nama Karyawan minimal 2 huruf terlebih dahulu sebelum absen.';
             showVerdict({
                 isValid: false,
                 headline: 'Nama Belum Diisi',
-                detail: 'Silakan ketik Nama Karyawan minimal 2 huruf terlebih dahulu.',
+                detail: msg,
+            });
+            openResultPopup({
+                isValid: false,
+                badgeText: 'PERLU DILENGKAPI',
+                title: 'Nama Karyawan Belum Diisi',
+                message: msg,
             });
             return;
         }
 
         appState.isSubmitting = true;
+        const prevBtnLabel = dom.btnCheckInLabel.textContent;
+        const prevMobileLabel = dom.btnMobileCheckIn.textContent;
         dom.btnCheckIn.disabled = true;
         dom.btnMobileCheckIn.disabled = true;
+        dom.btnCheckInLabel.textContent = 'Memproses Absen...';
+        dom.btnMobileCheckIn.textContent = 'Memproses...';
         if (dom.btnTestInvalidCoords) dom.btnTestInvalidCoords.disabled = true;
 
         try {
@@ -1493,22 +1551,48 @@
                 clearCapturedPhoto();
             }
 
-            let headline = 'Absen Ditolak — Lokasi di Luar Batas Kantor';
+            let headline = 'Absen Ditolak — Di Luar Batas Kantor';
+            let badgeText = 'ABSEN DITOLAK';
             if (isValid) {
-                headline = 'Absen Berhasil (VALID)';
+                headline = 'Absen Berhasil Tercatat!';
+                badgeText = 'VALID · BERHASIL';
             } else if (res.status === 409 || json.code === 'ALREADY_CHECKED_IN_TODAY') {
-                headline = 'Sudah Absen Valid Hari Ini (Maks 1×/Hari)';
+                headline = 'Sudah Absen Valid Hari Ini';
+                badgeText = 'SUDAH ABSEN (1/1)';
             } else if (res.status === 429 || json.code === 'REJECTED_LIMIT_REACHED') {
-                headline = 'Batas 2× Gagal Tercapai — Hubungi Bagian Kepegawaian';
+                headline = 'Batas 2× Gagal Tercapai';
+                badgeText = 'HUBUNGI KEPEGAWAIAN';
             } else if (json.code === 'VALIDATION_REJECTED') {
                 headline = 'Koordinat Tidak Valid Ditolak';
+                badgeText = 'VALIDASI 422';
             }
 
+            const detailMsg = json.message || 'Permintaan selesai diproses.';
             showVerdict({
                 isValid,
                 headline,
-                detail: json.message || 'Permintaan selesai diproses.',
+                detail: detailMsg,
                 rawPayload: json,
+            });
+
+            const metaRows = [];
+            if (json.evaluation?.server_time) {
+                metaRows.push(['Jam Resmi Server', `${json.evaluation.server_time} ${json.evaluation.timezone_label || ''}`.trim()]);
+            }
+            if (typeof json.evaluation?.distance_meters === 'number' && json.evaluation.distance_meters > 0) {
+                metaRows.push(['Jarak ke Kantor', formatExactDistance(json.evaluation.distance_meters)]);
+            }
+            if (json.evaluation?.photo_encrypted_e2ee) {
+                metaRows.push(['Foto Timemark', 'Terkunci E2EE (Hapus 10m)']);
+            }
+
+            openResultPopup({
+                isValid,
+                badgeText,
+                title: headline,
+                message: detailMsg,
+                metaRows,
+                showAuditButton: Boolean(json.attendance?.id),
             });
         } catch (err) {
             appendSysLog({
@@ -1521,11 +1605,20 @@
                 headline: 'Gagal Terhubung ke Server',
                 detail: err.message,
             });
+            openResultPopup({
+                isValid: false,
+                badgeText: 'KONEKSI GAGAL',
+                title: 'Gagal Terhubung ke Server',
+                message: `Periksa koneksi internet Anda lalu coba lagi. (${err.message})`,
+            });
         } finally {
             appState.isSubmitting = false;
             dom.btnCheckIn.disabled = false;
             dom.btnMobileCheckIn.disabled = false;
+            dom.btnCheckInLabel.textContent = prevBtnLabel;
+            dom.btnMobileCheckIn.textContent = prevMobileLabel;
             if (dom.btnTestInvalidCoords) dom.btnTestInvalidCoords.disabled = false;
+            syncActiveUi(false);
         }
     }
 
@@ -1743,11 +1836,23 @@
             }
         });
 
-        // Modal close
+        // Modal close (Vault & Result Pop-Up)
         dom.btnCloseVaultModal.addEventListener('click', closeVaultModal);
         dom.vaultModalBackdrop.addEventListener('click', closeVaultModal);
+        dom.btnCloseResultModal.addEventListener('click', closeResultModal);
+        dom.resultModalBackdrop.addEventListener('click', closeResultModal);
+        dom.btnResultScrollAudit.addEventListener('click', () => {
+            closeResultModal();
+            const auditEl = document.getElementById('auditTable');
+            if (auditEl) {
+                auditEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
         window.addEventListener('keydown', (evt) => {
-            if (evt.key === 'Escape' && !dom.vaultModal.hidden) closeVaultModal();
+            if (evt.key === 'Escape') {
+                if (!dom.vaultModal.hidden) closeVaultModal();
+                if (dom.resultModal && !dom.resultModal.hidden) closeResultModal();
+            }
         });
 
         // Verdict & JSON toggle

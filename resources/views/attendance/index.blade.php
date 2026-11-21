@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-    <link rel="stylesheet" href="{{ asset('css/attendance.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/attendance.css') }}?v=8">
 </head>
 <body>
     <div class="survey-shell">
@@ -390,6 +390,28 @@
         </main>
     </div>
 
+    {{-- MODAL POP-UP KEPASTIAN HASIL ABSENSI (BERHASIL / GAGAL) --}}
+    <div class="vault-modal" id="resultModal" role="dialog" aria-modal="true" aria-labelledby="resultModalTitle" hidden>
+        <div class="vault-modal__backdrop" id="resultModalBackdrop"></div>
+        <div class="vault-modal__card result-modal__card" id="resultModalCard">
+            <div class="result-modal__body">
+                <div class="result-modal__icon" id="resultModalIcon" aria-hidden="true"></div>
+                <span class="result-modal__badge" id="resultModalBadge">VALID</span>
+                <h3 class="result-modal__title" id="resultModalTitle">Absen Berhasil!</h3>
+                <p class="result-modal__msg" id="resultModalMsg"></p>
+                <div class="result-modal__meta" id="resultModalMeta" hidden></div>
+                <div class="result-modal__actions">
+                    <button type="button" id="btnResultScrollAudit" class="btn-result btn-result--secondary" hidden>
+                        Lihat di Riwayat
+                    </button>
+                    <button type="button" id="btnCloseResultModal" class="btn-result btn-result--primary">
+                        OK, Mengerti
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- MODAL INSPEKSI FOTO TERENKRIPSI (SISI DEVELOPER VS BAGIAN KEPEGAWAIAN) --}}
     <div class="vault-modal" id="vaultModal" role="dialog" aria-modal="true" aria-labelledby="vaultModalTitle" hidden>
         <div class="vault-modal__backdrop" id="vaultModalBackdrop"></div>
@@ -444,6 +466,6 @@
         };
     </script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-    <script src="{{ asset('js/attendance.js') }}?v=6" defer></script>
+    <script src="{{ asset('js/attendance.js') }}?v=7" defer></script>
 </body>
 </html>
