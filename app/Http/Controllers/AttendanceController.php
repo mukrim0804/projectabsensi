@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\SetAppLocale;
 use App\Http\Requests\CheckInRequest;
 use App\Http\Requests\SyncOfficeRequest;
 use App\Services\AttendanceSandboxService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class AttendanceController extends Controller
@@ -14,6 +16,43 @@ class AttendanceController extends Controller
     public function __construct(
         private readonly AttendanceSandboxService $attendanceService,
     ) {}
+
+    /**
+     * Switch application locale and sync the cross-subdomain mukrim_lang cookie.
+     */
+    public function switchLocale(Request $request, string $locale): RedirectResponse
+    {
+        $locale = in_array($locale, SetAppLocale::SUPPORTED_LOCALES, true) ? $locale : 'id';
+
+        SetAppLocale::queueLocaleCookie($request, $locale);
+
+        $previous = url()->previous();
+        $parsed = parse_url($previous);
+        $target = route('attendance.index');
+
+        $sameHost = empty($parsed['host'])
+            || strtolower($parsed['host']) === strtolower((string) $request->getHost());
+        $path = $parsed['path'] ?? '/';
+
+        if ($previous !== '' && $sameHost && ! str_starts_with($path, '/lang/')) {
+            $queryParams = [];
+            if (! empty($parsed['query'])) {
+                parse_str($parsed['query'], $queryParams);
+                unset($queryParams['lang']);
+            }
+
+            $base = (! empty($parsed['scheme']) && ! empty($parsed['host']))
+                ? $parsed['scheme'].'://'.$parsed['host'].(! empty($parsed['port']) ? ':'.$parsed['port'] : '')
+                : '';
+
+            $queryString = http_build_query($queryParams);
+            $cleanPath = ($path === '/' && $base !== '') ? '' : $path;
+            $prefix = $base.$cleanPath !== '' ? $base.$cleanPath : '/';
+            $target = $prefix.($queryString !== '' ? '?'.$queryString : '');
+        }
+
+        return redirect()->to($target);
+    }
 
     /**
      * Render the Zero-Auth Anti-Fraud Attendance live demo page.
@@ -30,6 +69,7 @@ class AttendanceController extends Controller
                 'seeded' => $seedMeta['seeded'],
                 'trace' => $seedMeta['trace'],
             ],
+            'i18n' => __('attendance.js'),
             'endpoints' => [
                 'state' => route('attendance.state', [], false),
                 'serverTime' => route('attendance.server-time', [], false),
@@ -68,7 +108,10 @@ class AttendanceController extends Controller
                 [
                     'step' => 'CLOCK_RESYNC',
                     'status' => 'OK',
-                    'detail' => "Sinkronisasi jam otoritas server: {$clock['server_time']} {$clock['timezone_label']}.",
+                    'detail' => __('attendance.api.clock_resync_detail', [
+                        'time' => $clock['server_time'],
+                        'tz' => $clock['timezone_label'],
+                    ]),
                 ],
             ],
         ])->header('X-Server-Authority-Time', $clock['server_iso']);
@@ -132,7 +175,10 @@ class AttendanceController extends Controller
         $result = $this->attendanceService->purgeNow($token);
 
         return response()->json([
-            'message' => "Semua data Anda ({$result['deleted_files']} foto terenkripsi & {$result['deleted_records']} riwayat) telah dihapus permanen dari server.",
+            'message' => __('attendance.api.purge_message', [
+                'files' => $result['deleted_files'],
+                'records' => $result['deleted_records'],
+            ]),
             'deleted_files' => $result['deleted_files'],
             'deleted_records' => $result['deleted_records'],
             'state' => $result['state'],
@@ -151,7 +197,7 @@ class AttendanceController extends Controller
 
         return response()
             ->json([
-                'message' => 'Data demo berhasil dikembalikan ke kondisi awal (file terenkripsi lama juga dihapus).',
+                'message' => __('attendance.api.reset_message'),
                 'state' => $result['state'],
                 'trace' => $result['trace'],
                 'latency_ms' => $result['latency_ms'],
