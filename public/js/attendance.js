@@ -6,6 +6,17 @@
         return;
     }
 
+    const I18N = window.__I18N__ || {};
+
+    function t(key, params = {}) {
+        let text = Object.prototype.hasOwnProperty.call(I18N, key) ? String(I18N[key]) : key;
+        const keys = Object.keys(params).sort((a, b) => b.length - a.length);
+        for (const k of keys) {
+            text = text.split(`:${k}`).join(String(params[k] ?? ''));
+        }
+        return text;
+    }
+
     const EARTH_RADIUS_M = 6371000;
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const KEY_STORAGE_PREFIX = `geofield_e2ee_${bootstrap.state.sandbox_token}`;
@@ -184,13 +195,13 @@
     }
 
     function formatHumanDistance(meters) {
-        if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
-        return `${Math.round(meters)} meter`;
+        if (meters >= 1000) return `${(meters / 1000).toFixed(2)} ${t('unit_km')}`;
+        return `${Math.round(meters)} ${t('unit_meter')}`;
     }
 
     function formatExactDistance(meters) {
-        if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
-        return `${meters.toFixed(1)} meter`;
+        if (meters >= 1000) return `${(meters / 1000).toFixed(2)} ${t('unit_km')}`;
+        return `${meters.toFixed(1)} ${t('unit_meter')}`;
     }
 
     function formatCountdown(seconds) {
@@ -216,7 +227,7 @@
 
     function formatClockDate(dateObj, timeZone) {
         try {
-            return new Intl.DateTimeFormat('id-ID', {
+            return new Intl.DateTimeFormat(t('date_locale'), {
                 day: '2-digit',
                 month: 'short',
                 year: 'numeric',
@@ -269,7 +280,7 @@
             appendSysLog({
                 step: 'E2EE_UNAVAILABLE',
                 status: 'WARN',
-                detail: 'Web Crypto memerlukan HTTPS atau localhost. Enkripsi E2EE tidak aktif pada koneksi ini.',
+                detail: t('e2ee_unavailable'),
             });
             return;
         }
@@ -316,13 +327,13 @@
             appendSysLog({
                 step: 'E2EE_KEYPAIR_READY',
                 status: 'OK',
-                detail: 'Kunci RSA-OAEP 2048-bit aktif lokal di browser (Private Key Kepegawaian tidak pernah dikirim ke server).',
+                detail: t('e2ee_ready'),
             });
         } catch (err) {
             appendSysLog({
                 step: 'E2EE_INIT_ERROR',
                 status: 'FAIL',
-                detail: `Gagal membuat kunci E2EE: ${err.message}`,
+                detail: t('e2ee_init_error', { err: err.message }),
             });
         }
     }
@@ -377,7 +388,7 @@
 
     async function decryptTimemarkEnvelope(blobPayload) {
         if (!appState.hrdUnlocked || !appState.hrdPrivateKey) {
-            throw new Error('Mode Bagian Kepegawaian belum dibuka.');
+            throw new Error(t('hrd_not_unlocked'));
         }
 
         const wrappedKeyBytes = base64ToBytes(blobPayload.wrapped_key);
@@ -426,11 +437,11 @@
 
     function requestRealTimeGps() {
         if (!navigator.geolocation) {
-            useFallbackLocation('Browser tidak mendukung GPS — memakai lokasi contoh');
+            useFallbackLocation(t('gps_unsupported'));
             return;
         }
 
-        setGpsUi('LOADING', 'Mencari sinyal GPS Anda...', 'Mohon izinkan akses lokasi pada browser');
+        setGpsUi('LOADING', t('gps_searching_title'), t('gps_searching_sub'));
 
         navigator.geolocation.getCurrentPosition(
             (pos) => {
@@ -441,14 +452,18 @@
 
                 setGpsUi(
                     'REALTIME_GPS',
-                    `GPS Asli Aktif (akurasi ±${appState.gpsAccuracy}m)`,
+                    t('gps_live_title', { acc: appState.gpsAccuracy }),
                     `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)}`
                 );
 
                 appendSysLog({
                     step: 'REALTIME_GPS_LOCK',
                     status: 'OK',
-                    detail: `GPS perangkat terkunci di (${appState.userLat.toFixed(7)}, ${appState.userLng.toFixed(7)}) akurasi ±${appState.gpsAccuracy}m.`,
+                    detail: t('gps_live_log', {
+                        lat: appState.userLat.toFixed(7),
+                        lng: appState.userLng.toFixed(7),
+                        acc: appState.gpsAccuracy,
+                    }),
                 });
 
                 syncSimulatedOffice(appState.activePresetKey, true);
@@ -456,8 +471,8 @@
             (err) => {
                 const reason =
                     err.code === 1
-                        ? 'Izin GPS Ditolak (Lokasi Contoh)'
-                        : 'GPS Belum Aktif (Lokasi Contoh)';
+                        ? t('gps_denied')
+                        : t('gps_inactive');
                 useFallbackLocation(reason);
             },
             {
@@ -477,13 +492,13 @@
         setGpsUi(
             'FALLBACK_DEFAULT',
             reasonText,
-            `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)} · Klik peta`
+            `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)} · ${t('gps_click_map')}`
         );
 
         appendSysLog({
             step: 'GPS_FALLBACK_ACTIVE',
             status: 'WARN',
-            detail: `${reasonText}. Posisi awal disetel ke Makassar; kantor tetap disimulasikan relatif dari posisi ini.`,
+            detail: t('gps_fallback_log', { reason: reasonText }),
         });
 
         syncSimulatedOffice(appState.activePresetKey, true);
@@ -525,7 +540,7 @@
             appendSysLog({
                 step: 'OFFICE_SYNC_ERROR',
                 status: 'FAIL',
-                detail: `Gagal memindahkan titik kantor simulasi: ${err.message}`,
+                detail: t('office_sync_error', { err: err.message }),
             });
         }
 
@@ -543,7 +558,7 @@
         }
     }
 
-    function validateEmployeeName(contextAction = 'mengambil foto') {
+    function validateEmployeeName(contextAction = t('name_action_photo')) {
         const name = (dom.employeeNameInput.value || '').trim();
         if (name.length >= 2) {
             clearNameValidationError();
@@ -552,8 +567,8 @@
 
         const msg =
             name.length === 0
-                ? `Silakan isi Nama Karyawan terlebih dahulu sebelum ${contextAction}.`
-                : `Nama Karyawan minimal 2 huruf sebelum ${contextAction}.`;
+                ? t('name_required_empty', { action: contextAction })
+                : t('name_required_min', { action: contextAction });
 
         dom.employeeNameInput.classList.add('is-invalid');
         dom.employeeNameInput.setAttribute('aria-invalid', 'true');
@@ -585,19 +600,19 @@
         dom.cameraVideo.hidden = true;
         dom.btnCaptureLive.hidden = true;
         dom.btnToggleCamera.hidden = false;
-        dom.btnToggleCamera.textContent = 'Buka Kamera';
+        dom.btnToggleCamera.textContent = t('btn_open_camera');
     }
 
     async function openLiveCamera() {
-        if (!validateEmployeeName('membuka kamera')) {
+        if (!validateEmployeeName(t('name_action_camera'))) {
             return;
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             showVerdict({
                 isValid: false,
-                headline: 'Kamera Tidak Tersedia',
-                detail: 'Perangkat ini tidak memiliki kamera aktif. Silakan tekan tombol "Pakai Foto Contoh".',
+                headline: t('cam_unavailable_headline'),
+                detail: t('cam_unavailable_detail'),
             });
             return;
         }
@@ -620,13 +635,13 @@
             appendSysLog({
                 step: 'LIVE_CAMERA_READY',
                 status: 'OK',
-                detail: 'Kamera live aktif (anti-ambil foto dari galeri). Siap menjepret foto Timemark.',
+                detail: t('cam_ready_log'),
             });
         } catch (err) {
             showVerdict({
                 isValid: false,
-                headline: 'Izin Kamera Ditolak / Tidak Ditemukan',
-                detail: 'Anda tetap bisa menguji fitur foto Timemark & enkripsi E2EE dengan menekan "Pakai Foto Contoh".',
+                headline: t('cam_denied_headline'),
+                detail: t('cam_denied_detail'),
             });
         }
     }
@@ -641,6 +656,7 @@
         const serverTimeStr = formatClockTime(serverNow, tz);
         const serverDateStr = formatClockDate(serverNow, tz);
         const empName = (dom.employeeNameInput.value || appState.data.default_employee_name).trim();
+        const ttl = appState.data.photo_ttl_minutes || 10;
 
         // Top Timemark Strip
         ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
@@ -651,10 +667,10 @@
 
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 15px "JetBrains Mono", monospace';
-        ctx.fillText('GEOFIELD TIMEMARK · E2EE', 16, 28);
+        ctx.fillText(t('wm_header_left'), 16, 28);
 
         ctx.font = '700 14px "JetBrains Mono", monospace';
-        ctx.fillText(isInside ? 'IN-ZONE VALID' : 'LUAR BATAS', width - 160, 28);
+        ctx.fillText(isInside ? t('wm_in_zone') : t('wm_out_zone'), width - 160, 28);
 
         // Bottom Timemark Detail Bar (like Timemark Field Camera)
         const barH = appState.simulatedOffsetMinutes !== 0 ? 154 : 128;
@@ -673,17 +689,17 @@
 
         ctx.fillStyle = '#F8FAFC';
         ctx.font = '600 16px "Space Grotesk", sans-serif';
-        ctx.fillText(`${serverDateStr} · ${tzLabel} (JAM RESMI SERVER)`, 196, barY + 38);
+        ctx.fillText(`${serverDateStr} · ${tzLabel} (${t('wm_official_clock')})`, 196, barY + 38);
 
         // Employee & Distance
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 18px "Space Grotesk", sans-serif';
-        ctx.fillText(`Nama: ${empName}`, 22, barY + 74);
+        ctx.fillText(`${t('wm_name_prefix')} ${empName}`, 22, barY + 74);
 
         ctx.fillStyle = isInside ? '#99F6E4' : '#FDBA74';
         ctx.font = '700 17px "JetBrains Mono", monospace';
         ctx.fillText(
-            `Jarak: ${formatExactDistance(distance)} (Batas ${office.radius_meters}m)`,
+            t('wm_distance_line', { dist: formatExactDistance(distance), radius: office.radius_meters }),
             22,
             barY + 100
         );
@@ -692,7 +708,7 @@
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '500 13px "JetBrains Mono", monospace';
         ctx.fillText(
-            `GPS: ${appState.userLat.toFixed(7)}, ${appState.userLng.toFixed(7)} · ${sourceLabel} · AUTO-HAPUS 10M`,
+            `GPS: ${appState.userLat.toFixed(7)}, ${appState.userLng.toFixed(7)} · ${sourceLabel} · ${t('wm_auto_purge', { ttl })}`,
             22,
             barY + 120
         );
@@ -700,12 +716,13 @@
         // If user simulated browser clock tamper, stamp proof right onto the photo!
         if (appState.simulatedOffsetMinutes !== 0) {
             const hrs = appState.simulatedOffsetMinutes / 60;
+            const hrsSigned = `${hrs > 0 ? '+' : ''}${hrs}`;
             ctx.fillStyle = '#EA580C';
             ctx.fillRect(22, barY + 128, width - 44, 20);
             ctx.fillStyle = '#FFFFFF';
             ctx.font = '700 12px "JetBrains Mono", monospace';
             ctx.fillText(
-                `PERINGATAN: JAM PERANGKAT (${hrs > 0 ? '+' : ''}${hrs} JAM) DIABAIKAN — FOTO DICETAK JAM SERVER`,
+                t('wm_tamper_banner', { hours: hrsSigned }),
                 30,
                 barY + 142
             );
@@ -726,17 +743,17 @@
         dom.photoReadyBar.hidden = false;
 
         const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
-        dom.photoReadyMeta.textContent = `Foto Timemark siap (${kb} KB) · EXIF dihapus · Siap E2EE`;
+        dom.photoReadyMeta.textContent = t('photo_ready_meta', { kb });
 
         appendSysLog({
             step: 'TIMEMARK_RENDERED',
             status: 'OK',
-            detail: `Watermark Timemark dicetak (${sourceType}, ${kb} KB, metadata EXIF dibersihkan via Canvas).`,
+            detail: t('timemark_rendered_log', { source: sourceType, kb }),
         });
     }
 
     function captureFromLiveVideo() {
-        if (!validateEmployeeName('menjepret foto')) {
+        if (!validateEmployeeName(t('name_action_capture'))) {
             return;
         }
 
@@ -756,12 +773,12 @@
             ctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
         }
 
-        drawTimemarkWatermark(ctx, w, h, 'KAMERA LIVE');
+        drawTimemarkWatermark(ctx, w, h, t('wm_source_live'));
         finalizeTimemarkCapture('LIVE_CAMERA');
     }
 
     function generateSampleTimemarkPhoto() {
-        if (!validateEmployeeName('menggunakan foto contoh')) {
+        if (!validateEmployeeName(t('name_action_sample'))) {
             return;
         }
 
@@ -818,10 +835,10 @@
 
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '600 15px "Space Grotesk", sans-serif';
-        ctx.fillText('FOTO CONTOH DEMO (TANPA KAMERA)', w / 2, h / 2 + 42);
+        ctx.fillText(t('wm_sample_banner'), w / 2, h / 2 + 42);
         ctx.textAlign = 'left';
 
-        drawTimemarkWatermark(ctx, w, h, 'FOTO CONTOH');
+        drawTimemarkWatermark(ctx, w, h, t('wm_source_sample'));
         finalizeTimemarkCapture('SIMULATED_SAMPLE');
     }
 
@@ -852,16 +869,20 @@
         const offset = appState.simulatedOffsetMinutes;
         if (offset !== 0) {
             const sign = offset > 0 ? '+' : '';
-            const hours = offset / 60;
+            const hours = `${sign}${offset / 60}`;
             dom.clientClockCard.classList.add('is-tampered');
-            dom.clientClockLabel.textContent = 'Jam Perangkat (Diubah)';
-            dom.clientClockSub.textContent = `Digeser ${sign}${hours} jam`;
+            dom.clientClockLabel.textContent = t('client_clock_tampered_label');
+            dom.clientClockSub.textContent = t('client_clock_shifted_sub', { hours });
             dom.tamperWarningBanner.hidden = false;
-            dom.tamperWarningText.textContent = `Jam perangkat diubah ${sign}${hours} jam (${dom.clientClockDisplay.textContent}). Foto Timemark & catatan tetap memakai jam resmi ${dom.serverClockDisplay.textContent}.`;
+            dom.tamperWarningText.textContent = t('tamper_warning_text', {
+                hours,
+                client: dom.clientClockDisplay.textContent,
+                server: dom.serverClockDisplay.textContent,
+            });
         } else {
             dom.clientClockCard.classList.remove('is-tampered');
-            dom.clientClockLabel.textContent = 'Jam Perangkat';
-            dom.clientClockSub.textContent = 'Sesuai perangkat';
+            dom.clientClockLabel.textContent = t('client_clock_label');
+            dom.clientClockSub.textContent = t('client_clock_normal_sub');
             dom.tamperWarningBanner.hidden = true;
         }
 
@@ -871,10 +892,10 @@
             const expMs = Number(el.dataset.expiresEpoch);
             const remSec = Math.max(0, Math.floor((expMs - serverNowMs) / 1000));
             if (remSec <= 0) {
-                el.textContent = 'Kedaluwarsa (Auto-Hapus)';
+                el.textContent = t('ttl_expired');
                 el.classList.add('ttl-chip--purged');
             } else {
-                el.textContent = `Auto-hapus: ${formatCountdown(remSec)}`;
+                el.textContent = t('ttl_countdown', { time: formatCountdown(remSec) });
             }
         });
     }
@@ -911,7 +932,7 @@
     function createOfficeIcon() {
         return window.L.divIcon({
             className: 'geofield-office-marker',
-            html: `<div style="width:32px;height:32px;border-radius:8px;background:#1E293B;border:2.5px solid #EA580C;display:grid;place-items:center;color:#FFFFFF;font-family:JetBrains Mono,monospace;font-size:11px;font-weight:700;box-shadow:0 4px 12px rgba(15,23,42,0.45);">KTR</div>`,
+            html: `<div style="width:32px;height:32px;border-radius:8px;background:#1E293B;border:2.5px solid #EA580C;display:grid;place-items:center;color:#FFFFFF;font-family:JetBrains Mono,monospace;font-size:11px;font-weight:700;box-shadow:0 4px 12px rgba(15,23,42,0.45);">${escapeHtml(t('map_office_badge'))}</div>`,
             iconSize: [32, 32],
             iconAnchor: [16, 16],
         });
@@ -932,15 +953,15 @@
 
     function buildTooltipText(distance, radius) {
         return distance <= radius
-            ? `Anda (${formatHumanDistance(distance)}) · Bisa Absen`
-            : `Anda (${formatHumanDistance(distance)}) · Di Luar Batas`;
+            ? t('map_tooltip_valid', { dist: formatHumanDistance(distance) })
+            : t('map_tooltip_outside', { dist: formatHumanDistance(distance) });
     }
 
     function initMap() {
         if (!dom.perimeterMap || typeof window.L === 'undefined') {
             if (dom.perimeterMap) {
                 dom.perimeterMap.innerHTML =
-                    '<div style="height:100%;display:grid;place-items:center;padding:24px;text-align:center;">Peta membutuhkan koneksi internet. Perhitungan Haversine &amp; absensi tetap aktif.</div>';
+                    `<div style="height:100%;display:grid;place-items:center;padding:24px;text-align:center;">${escapeHtml(t('map_offline'))}</div>`;
             }
             return;
         }
@@ -974,10 +995,10 @@
 
         const officeMarker = window.L.marker(officePos, {
             icon: createOfficeIcon(),
-            title: 'Titik Kantor (Simulasi Jarak)',
+            title: t('map_office_title'),
         })
             .addTo(map)
-            .bindPopup(`<strong>Titik Kantor Simulasi</strong><br>Batas absensi: <strong>${office.radius_meters} meter</strong>`);
+            .bindPopup(t('map_office_popup', { radius: office.radius_meters }));
 
         const vectorLine = window.L.polyline([officePos, userPos], {
             color: isInside ? '#0F766E' : '#EA580C',
@@ -989,7 +1010,7 @@
         const userMarker = window.L.marker(userPos, {
             icon: createUserIcon(isInside),
             draggable: true,
-            title: 'Posisi Anda (klik peta atau geser)',
+            title: t('map_user_title'),
         }).addTo(map);
 
         userMarker.bindTooltip(buildTooltipText(dist, office.radius_meters), {
@@ -1029,7 +1050,7 @@
         appState.gpsSource = 'MAP_MANUAL';
         setGpsUi(
             'MAP_MANUAL',
-            'Posisi Dipilih Manual di Peta',
+            t('gps_manual_title'),
             `${appState.userLat.toFixed(6)}, ${appState.userLng.toFixed(6)}`
         );
         syncActiveUi(false);
@@ -1094,18 +1115,18 @@
 
         dom.btnCheckIn.classList.toggle('is-outside', !isInside);
         dom.btnCheckInLabel.textContent = isInside
-            ? 'Absen Sekarang'
-            : 'Coba Absen (Di Luar Batas)';
+            ? t('btn_checkin_valid')
+            : t('btn_checkin_outside');
 
         dom.teleDistance.textContent = formatExactDistance(distance);
         dom.teleDelta.textContent = isInside
-            ? 'Di dalam batas kantor (aman)'
-            : `Lewat +${formatExactDistance(excess)} dari batas ${radius}m`;
-        dom.telePrediction.textContent = isInside ? 'BISA ABSEN' : 'AKAN DITOLAK';
+            ? t('delta_inside')
+            : t('delta_outside', { excess: formatExactDistance(excess), radius });
+        dom.telePrediction.textContent = isInside ? t('prediction_valid') : t('prediction_rejected');
         dom.telePrediction.className = `status-pill ${isInside ? 'status-pill--valid' : 'status-pill--rejected'}`;
 
         dom.mobileDockPreset.textContent = appState.activeLocationLabel;
-        dom.mobileDockDist.textContent = `${formatHumanDistance(distance)} · ${isInside ? 'Bisa Absen' : 'Di Luar Batas'}`;
+        dom.mobileDockDist.textContent = `${formatHumanDistance(distance)} · ${isInside ? t('dock_valid') : t('dock_outside')}`;
         dom.mobileDockDist.classList.toggle('is-outside', !isInside);
         dom.btnMobileCheckIn.classList.toggle('is-outside', !isInside);
 
@@ -1119,11 +1140,11 @@
         const unlocked = appState.hrdUnlocked;
         dom.hrdVaultBar.classList.toggle('is-unlocked', unlocked);
         dom.hrdRoleBadge.textContent = unlocked
-            ? 'MODE BAGIAN KEPEGAWAIAN AKTIF (TERBUKA)'
-            : 'MODE UMUM / DEVELOPER (TERKUNCI)';
+            ? t('hrd_badge_unlocked')
+            : t('hrd_badge_locked');
         dom.hrdVaultText.innerHTML = unlocked
-            ? 'Kunci Privat Kepegawaian aktif <strong>secara lokal di browser</strong>. Anda sekarang dapat membuka &amp; memverifikasi foto Timemark terenkripsi.'
-            : 'Foto di server berbentuk <strong>data acak terenkripsi (E2EE)</strong> sehingga developer tidak bisa membukanya. Masukkan PIN Kepegawaian untuk membuka foto secara lokal di browser.';
+            ? t('hrd_text_unlocked_html')
+            : t('hrd_text_locked_html');
 
         dom.hrdUnlockForm.hidden = unlocked;
         dom.hrdUnlockedControls.hidden = !unlocked;
@@ -1142,9 +1163,10 @@
     }
 
     async function inspectEncryptedRecord(attendanceId, wantDecrypt) {
+        const ttl = appState.data.photo_ttl_minutes || 10;
         openVaultModal(
-            wantDecrypt ? 'Membuka Foto di Mode Kepegawaian...' : 'Memeriksa Data Mentah Server (.enc)...',
-            '<p style="margin:0;">Mengambil file terenkripsi dari server...</p>'
+            wantDecrypt ? t('vault_loading_hrd') : t('vault_loading_dev'),
+            `<p style="margin:0;">${escapeHtml(t('vault_fetching'))}</p>`
         );
 
         try {
@@ -1158,29 +1180,29 @@
 
             if (res.status === 410) {
                 openVaultModal(
-                    'Foto Sudah Dihapus Otomatis (HTTP 410 Gone)',
+                    t('vault_410_title'),
                     `<div class="verify-ok-box" style="border-color:var(--orange);background:var(--orange-soft);">
-                        <strong>Batas 10 Menit Tercapai.</strong><br>${escapeHtml(json.message)}
+                        <strong>${escapeHtml(t('vault_410_heading', { ttl }))}</strong><br>${escapeHtml(json.message)}
                     </div>`
                 );
                 return;
             }
 
             if (!res.ok) {
-                openVaultModal('Tidak Tersedia', `<p>${escapeHtml(json.message || 'Gagal memuat file terenkripsi.')}</p>`);
+                openVaultModal(t('vault_unavailable_title'), `<p>${escapeHtml(json.message || t('vault_unavailable_fallback'))}</p>`);
                 return;
             }
 
             if (!wantDecrypt) {
                 openVaultModal(
-                    `Sisi Developer / Server — Data Terkunci (#${attendanceId})`,
-                    `<p style="margin:0;">Inilah yang dilihat oleh <strong>developer atau admin cPanel</strong> di disk server (<code>.enc</code>). Tanpa Kunci Privat Bagian Kepegawaian, isinya hanyalah data biner acak:</p>
+                    t('vault_dev_title', { id: attendanceId }),
+                    `<p style="margin:0;">${t('vault_dev_desc_html')}</p>
                     <div class="cipher-box">${escapeHtml(json.ciphertext_preview)}</div>
                     <div style="font-size:0.84rem;color:var(--ink-muted);">
-                        <div><strong>Algoritma:</strong> <code>${escapeHtml(json.encryption_alg)}</code></div>
-                        <div><strong>Ukuran File .enc:</strong> <code>${(json.photo_size_bytes / 1024).toFixed(1)} KB</code></div>
-                        <div><strong>Server Bisa Dekripsi:</strong> <code>FALSE (Zero-Knowledge)</code></div>
-                        <div><strong>Sisa Waktu Auto-Hapus:</strong> <code>${formatCountdown(json.expires_in_seconds)}</code></div>
+                        <div><strong>${escapeHtml(t('vault_meta_alg'))}</strong> <code>${escapeHtml(json.encryption_alg)}</code></div>
+                        <div><strong>${escapeHtml(t('vault_meta_size'))}</strong> <code>${(json.photo_size_bytes / 1024).toFixed(1)} KB</code></div>
+                        <div><strong>${escapeHtml(t('vault_meta_can_decrypt'))}</strong> <code>${escapeHtml(t('vault_meta_can_decrypt_val'))}</code></div>
+                        <div><strong>${escapeHtml(t('vault_meta_ttl'))}</strong> <code>${formatCountdown(json.expires_in_seconds)}</code></div>
                     </div>`
                 );
                 return;
@@ -1191,27 +1213,30 @@
             appendSysLog({
                 step: 'HRD_CLIENT_DECRYPT_OK',
                 status: 'OK',
-                detail: `Foto #${attendanceId} berhasil didekripsi lokal di browser Kepegawaian (SHA-256 ${decrypted.sha256_verified ? 'COCOK' : 'CEK'}).`,
+                detail: t('hrd_decrypt_log', {
+                    id: attendanceId,
+                    sha: decrypted.sha256_verified ? t('sha_match') : t('sha_check'),
+                }),
             });
 
             openVaultModal(
-                `Foto Timemark Terdekripsi — Bagian Kepegawaian (#${attendanceId})`,
-                `<img src="${decrypted.photo_data_url}" alt="Foto Timemark terdekripsi" class="decrypted-photo">
+                t('vault_hrd_title', { id: attendanceId }),
+                `<img src="${decrypted.photo_data_url}" alt="${escapeHtml(t('vault_hrd_img_alt'))}" class="decrypted-photo">
                 <div class="verify-ok-box">
-                    <strong>Terverifikasi Asli (Dekripsi Lokal di Browser Kepegawaian)</strong><br>
-                    Karyawan: <strong>${escapeHtml(decrypted.employee_name)}</strong> &middot;
-                    SHA-256: <code>${decrypted.sha256_verified ? 'COCOK' : 'TIDAK COCOK'}</code> &middot;
-                    Hapus otomatis: <code>${formatCountdown(json.expires_in_seconds)}</code>
+                    <strong>${escapeHtml(t('vault_hrd_verified'))}</strong><br>
+                    ${escapeHtml(t('vault_hrd_employee'))} <strong>${escapeHtml(decrypted.employee_name)}</strong> &middot;
+                    SHA-256: <code>${decrypted.sha256_verified ? escapeHtml(t('sha_match')) : escapeHtml(t('sha_mismatch'))}</code> &middot;
+                    ${escapeHtml(t('vault_hrd_autopurge'))} <code>${formatCountdown(json.expires_in_seconds)}</code>
                 </div>
                 <a href="${decrypted.photo_data_url}" download="timemark-absensi-${attendanceId}.jpg" class="btn-outline-ink" style="text-align:center;text-decoration:none;">
-                    Unduh Foto Timemark (.jpg)
+                    ${escapeHtml(t('vault_hrd_download'))}
                 </a>`
             );
         } catch (err) {
             openVaultModal(
-                'Gagal Membuka Enkripsi',
-                `<p style="margin:0;color:var(--orange-dark);"><strong>Tidak dapat mendekripsi:</strong> ${escapeHtml(err.message)}</p>
-                <p style="margin:0;font-size:0.85rem;color:var(--ink-muted);">Catatan: Kunci Privat hanya tersimpan di sesi tab browser ini (bukan di server).</p>`
+                t('vault_decrypt_fail_title'),
+                `<p style="margin:0;color:var(--orange-dark);"><strong>${escapeHtml(t('vault_decrypt_fail_prefix'))}</strong> ${escapeHtml(err.message)}</p>
+                <p style="margin:0;font-size:0.85rem;color:var(--ink-muted);">${escapeHtml(t('vault_decrypt_fail_note'))}</p>`
             );
         }
     }
@@ -1243,20 +1268,21 @@
         if (!dom.quotaHintBox) return;
         const name = (dom.employeeNameInput.value || '').trim();
         const { validToday, rejectedToday } = getEmployeeDailyQuota(name);
+        const radius = appState.data.office?.radius_meters || 100;
 
         dom.quotaHintBox.classList.remove('is-done', 'is-warn');
 
         if (validToday >= 1) {
             dom.quotaHintBox.classList.add('is-done');
-            dom.quotaHintBox.innerHTML = `<strong>${escapeHtml(name)}</strong> sudah absen <strong>VALID hari ini (1/1)</strong>. Tidak perlu absen ulang.`;
+            dom.quotaHintBox.innerHTML = t('quota_done_html', { name: escapeHtml(name) });
         } else if (rejectedToday >= 2) {
             dom.quotaHintBox.classList.add('is-warn');
-            dom.quotaHintBox.innerHTML = `<strong>Peringatan:</strong> Batas <strong>2× absen tidak valid</strong> tercapai. Pastikan berada di dalam radius 100m, atau jika GPS bermasalah <strong>hubungi Bagian Kepegawaian</strong>.`;
+            dom.quotaHintBox.innerHTML = t('quota_limit_html', { radius });
         } else if (rejectedToday === 1) {
             dom.quotaHintBox.classList.add('is-warn');
-            dom.quotaHintBox.innerHTML = `Percobaan tidak valid hari ini: <strong>1/2</strong>. Sisa 1 percobaan gagal — pastikan posisi di dalam radius 100m.`;
+            dom.quotaHintBox.innerHTML = t('quota_one_left_html', { radius });
         } else {
-            dom.quotaHintBox.innerHTML = 'Aturan harian: <strong>1× absen valid</strong> &amp; maks <strong>2× percobaan tidak valid</strong> per hari.';
+            dom.quotaHintBox.innerHTML = t('quota_default_html');
         }
     }
 
@@ -1296,32 +1322,35 @@
                         : '';
 
                 const skewMinutes = Math.round((row.clock_skew_seconds || 0) / 60);
+                const skewSigned = `${skewMinutes > 0 ? '+' : ''}${skewMinutes}`;
                 const skewBadge = row.clock_tamper_detected
-                    ? `<span class="skew-pill">Jam perangkat (${skewMinutes > 0 ? '+' : ''}${skewMinutes} mnt) diabaikan</span>`
+                    ? `<span class="skew-pill">${escapeHtml(t('audit_skew_pill', { mins: skewSigned }))}</span>`
                     : '';
 
                 const gpsBadge =
                     row.gps_source === 'REALTIME_GPS'
-                        ? 'GPS Asli'
+                        ? t('gps_badge_realtime')
                         : row.gps_source === 'MAP_MANUAL'
-                        ? 'Titik Peta'
-                        : 'Lokasi Contoh';
+                        ? t('gps_badge_manual')
+                        : t('gps_badge_fallback');
 
                 const distSub = isValid
-                    ? `Di dalam batas ${row.allowed_radius_meters}m`
-                    : `Lewat +${formatExactDistance(row.excess_meters)}`;
+                    ? t('audit_dist_valid', { radius: row.allowed_radius_meters })
+                    : t('audit_dist_over', { excess: formatExactDistance(row.excess_meters) });
+
+                const ttl = appState.data.photo_ttl_minutes || 10;
 
                 let vaultHtml = '';
                 if (row.has_encrypted_photo) {
                     const actionBtns = appState.hrdUnlocked
-                        ? `<button type="button" class="btn-vault-action btn-vault-action--decrypt" data-decrypt-id="${row.id}">Buka Foto (Kepegawaian)</button>
-                           <button type="button" class="btn-vault-action" data-raw-id="${row.id}">Lihat Data Server</button>`
-                        : `<button type="button" class="btn-vault-action" data-raw-id="${row.id}">Foto Terkunci (Sisi Dev)</button>`;
+                        ? `<button type="button" class="btn-vault-action btn-vault-action--decrypt" data-decrypt-id="${row.id}">${escapeHtml(t('audit_btn_decrypt'))}</button>
+                           <button type="button" class="btn-vault-action" data-raw-id="${row.id}">${escapeHtml(t('audit_btn_raw'))}</button>`
+                        : `<button type="button" class="btn-vault-action" data-raw-id="${row.id}">${escapeHtml(t('audit_btn_locked_dev'))}</button>`;
 
                     vaultHtml = `
                         <div class="vault-row-box">
                             <span class="ttl-chip" data-expires-epoch="${row.photo_expires_at_epoch_ms}">
-                                Auto-hapus: ${formatCountdown(row.photo_expires_in_seconds)}
+                                ${escapeHtml(t('ttl_countdown', { time: formatCountdown(row.photo_expires_in_seconds) }))}
                             </span>
                             ${actionBtns}
                         </div>
@@ -1329,33 +1358,33 @@
                 } else if (row.photo_purged) {
                     vaultHtml = `
                         <div class="vault-row-box">
-                            <span class="ttl-chip ttl-chip--purged">Foto Dihapus Otomatis (10m)</span>
+                            <span class="ttl-chip ttl-chip--purged">${escapeHtml(t('audit_photo_purged', { ttl }))}</span>
                         </div>
                     `;
                 }
 
                 return `
                     <tr class="${highlightClass}">
-                        <td data-label="Jam Server">
+                        <td data-label="${escapeHtml(t('audit_col_server_time'))}">
                             <div class="audit-time-main">${escapeHtml(row.server_time_short)}</div>
                             <div class="audit-time-sub">${escapeHtml(row.server_date_short)} &middot; ${escapeHtml(row.timezone_label)}</div>
                             ${skewBadge}
                         </td>
-                        <td data-label="Nama &amp; Lokasi">
+                        <td data-label="${escapeHtml(t('audit_col_name_location'))}">
                             <div class="audit-emp-name">${escapeHtml(row.employee_name)}</div>
-                            <div class="audit-loc-label">${escapeHtml(row.location_label || '-')} &middot; ${gpsBadge}</div>
+                            <div class="audit-loc-label">${escapeHtml(row.location_label || '-')} &middot; ${escapeHtml(gpsBadge)}</div>
                             <div class="audit-coord-sub">${escapeHtml(row.submitted_lat_formatted)}, ${escapeHtml(row.submitted_lng_formatted)}</div>
                         </td>
-                        <td data-label="Jarak &amp; Foto">
+                        <td data-label="${escapeHtml(t('audit_col_distance_photo'))}">
                             <div class="audit-dist-main ${isValid ? 'audit-dist-main--valid' : 'audit-dist-main--rejected'}">
                                 ${escapeHtml(formatExactDistance(row.distance_meters))}
                             </div>
                             <div class="audit-dist-sub">${escapeHtml(distSub)}</div>
                             ${vaultHtml}
                         </td>
-                        <td data-label="Status">
+                        <td data-label="${escapeHtml(t('audit_col_status'))}">
                             <span class="status-pill ${isValid ? 'status-pill--valid' : 'status-pill--rejected'}">
-                                ${isValid ? 'VALID' : 'DITOLAK'}
+                                ${escapeHtml(isValid ? t('status_valid') : t('status_rejected'))}
                             </span>
                         </td>
                     </tr>
@@ -1381,7 +1410,7 @@
             ? '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
             : '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" stroke="none"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 
-        dom.resultModalBadge.textContent = badgeText || (isValid ? 'ABSEN VALID' : 'ABSEN DITOLAK');
+        dom.resultModalBadge.textContent = badgeText || (isValid ? t('popup_badge_valid') : t('popup_badge_rejected'));
         dom.resultModalTitle.textContent = title;
         dom.resultModalMsg.textContent = message;
 
@@ -1406,7 +1435,7 @@
     function showVerdict({ isValid, headline, detail, rawPayload = null }) {
         dom.verdictBanner.hidden = false;
         dom.verdictBanner.classList.toggle('is-rejected', !isValid);
-        dom.verdictStamp.textContent = isValid ? 'VALID' : 'DITOLAK';
+        dom.verdictStamp.textContent = isValid ? t('status_valid') : t('status_rejected');
         dom.verdictHeadline.textContent = headline;
         dom.verdictDetail.textContent = detail;
 
@@ -1464,17 +1493,17 @@
         if (appState.isSubmitting) return;
 
         const employeeName = (dom.employeeNameInput.value || '').trim();
-        if (!overridePayload && !validateEmployeeName('melakukan absen')) {
-            const msg = 'Silakan ketik Nama Karyawan minimal 2 huruf terlebih dahulu sebelum absen.';
+        if (!overridePayload && !validateEmployeeName(t('name_action_checkin'))) {
+            const msg = t('name_missing_msg');
             showVerdict({
                 isValid: false,
-                headline: 'Nama Belum Diisi',
+                headline: t('name_missing_headline'),
                 detail: msg,
             });
             openResultPopup({
                 isValid: false,
-                badgeText: 'PERLU DILENGKAPI',
-                title: 'Nama Karyawan Belum Diisi',
+                badgeText: t('name_missing_badge'),
+                title: t('name_missing_popup_title'),
                 message: msg,
             });
             return;
@@ -1485,8 +1514,8 @@
         const prevMobileLabel = dom.btnMobileCheckIn.textContent;
         dom.btnCheckIn.disabled = true;
         dom.btnMobileCheckIn.disabled = true;
-        dom.btnCheckInLabel.textContent = 'Memproses Absen...';
-        dom.btnMobileCheckIn.textContent = 'Memproses...';
+        dom.btnCheckInLabel.textContent = t('submitting_label');
+        dom.btnMobileCheckIn.textContent = t('submitting_mobile');
         if (dom.btnTestInvalidCoords) dom.btnTestInvalidCoords.disabled = true;
 
         try {
@@ -1502,7 +1531,7 @@
                         appendSysLog({
                             step: 'CLIENT_E2EE_ENCRYPT',
                             status: 'OK',
-                            detail: `Foto Timemark dikunci lokal di browser (RSA-OAEP + AES-256-GCM) dalam ${encMs}ms sebelum dikirim ke server.`,
+                            detail: t('client_e2ee_log', { ms: encMs }),
                         });
                     }
                 }
@@ -1551,23 +1580,23 @@
                 clearCapturedPhoto();
             }
 
-            let headline = 'Absen Ditolak — Di Luar Batas Kantor';
-            let badgeText = 'ABSEN DITOLAK';
+            let headline = t('checkin_headline_rejected');
+            let badgeText = t('checkin_badge_rejected');
             if (isValid) {
-                headline = 'Absen Berhasil Tercatat!';
-                badgeText = 'VALID · BERHASIL';
+                headline = t('checkin_headline_valid');
+                badgeText = t('checkin_badge_valid');
             } else if (res.status === 409 || json.code === 'ALREADY_CHECKED_IN_TODAY') {
-                headline = 'Sudah Absen Valid Hari Ini';
-                badgeText = 'SUDAH ABSEN (1/1)';
+                headline = t('checkin_headline_duplicate');
+                badgeText = t('checkin_badge_duplicate');
             } else if (res.status === 429 || json.code === 'REJECTED_LIMIT_REACHED') {
-                headline = 'Batas 2× Gagal Tercapai';
-                badgeText = 'HUBUNGI KEPEGAWAIAN';
+                headline = t('checkin_headline_limit');
+                badgeText = t('checkin_badge_limit');
             } else if (json.code === 'VALIDATION_REJECTED') {
-                headline = 'Koordinat Tidak Valid Ditolak';
-                badgeText = 'VALIDASI 422';
+                headline = t('checkin_headline_validation');
+                badgeText = t('checkin_badge_validation');
             }
 
-            const detailMsg = json.message || 'Permintaan selesai diproses.';
+            const detailMsg = json.message || t('request_done_fallback');
             showVerdict({
                 isValid,
                 headline,
@@ -1575,15 +1604,16 @@
                 rawPayload: json,
             });
 
+            const ttl = appState.data.photo_ttl_minutes || 10;
             const metaRows = [];
             if (json.evaluation?.server_time) {
-                metaRows.push(['Jam Resmi Server', `${json.evaluation.server_time} ${json.evaluation.timezone_label || ''}`.trim()]);
+                metaRows.push([t('meta_server_time'), `${json.evaluation.server_time} ${json.evaluation.timezone_label || ''}`.trim()]);
             }
             if (typeof json.evaluation?.distance_meters === 'number' && json.evaluation.distance_meters > 0) {
-                metaRows.push(['Jarak ke Kantor', formatExactDistance(json.evaluation.distance_meters)]);
+                metaRows.push([t('meta_distance'), formatExactDistance(json.evaluation.distance_meters)]);
             }
             if (json.evaluation?.photo_encrypted_e2ee) {
-                metaRows.push(['Foto Timemark', 'Terkunci E2EE (Hapus 10m)']);
+                metaRows.push([t('meta_timemark'), t('meta_timemark_val', { ttl })]);
             }
 
             openResultPopup({
@@ -1598,18 +1628,18 @@
             appendSysLog({
                 step: 'NETWORK_ERROR',
                 status: 'FAIL',
-                detail: `Koneksi gagal: ${err.message}`,
+                detail: t('network_err_log', { err: err.message }),
             });
             showVerdict({
                 isValid: false,
-                headline: 'Gagal Terhubung ke Server',
+                headline: t('network_err_headline'),
                 detail: err.message,
             });
             openResultPopup({
                 isValid: false,
-                badgeText: 'KONEKSI GAGAL',
-                title: 'Gagal Terhubung ke Server',
-                message: `Periksa koneksi internet Anda lalu coba lagi. (${err.message})`,
+                badgeText: t('network_err_badge'),
+                title: t('network_err_headline'),
+                message: t('network_err_msg', { err: err.message }),
             });
         } finally {
             appState.isSubmitting = false;
@@ -1649,14 +1679,14 @@
 
             showVerdict({
                 isValid: true,
-                headline: 'Semua Data Anda Dihapus Permanen',
-                detail: json.message || 'Foto terenkripsi dan riwayat absensi Anda telah dibersihkan dari server.',
+                headline: t('purge_headline'),
+                detail: json.message || t('purge_fallback_detail'),
             });
         } catch (err) {
             appendSysLog({
                 step: 'PURGE_ERROR',
                 status: 'FAIL',
-                detail: `Gagal menghapus data: ${err.message}`,
+                detail: t('purge_err_log', { err: err.message }),
             });
         } finally {
             dom.btnPurgeNow.disabled = false;
@@ -1700,14 +1730,14 @@
 
             showVerdict({
                 isValid: true,
-                headline: 'Data Demo Direset',
-                detail: json.message || 'Data awal dikembalikan & file sementara dibersihkan.',
+                headline: t('reset_headline'),
+                detail: json.message || t('reset_fallback_detail'),
             });
         } catch (err) {
             appendSysLog({
                 step: 'RESET_ERROR',
                 status: 'FAIL',
-                detail: `Gagal reset: ${err.message}`,
+                detail: t('reset_err_log', { err: err.message }),
             });
         } finally {
             dom.btnResetDemo.disabled = false;
@@ -1758,14 +1788,14 @@
                 appendSysLog({
                     step: 'EDGE_CASE_DISPATCH',
                     status: 'WARN',
-                    detail: 'Menguji koordinat tidak valid (lat: 95.1234567, lng: 210.5000000).',
+                    detail: t('edge_dispatch_log'),
                 });
 
                 submitCheckIn({
-                    employee_name: (dom.employeeNameInput.value || 'Penguji').trim() || 'Penguji',
+                    employee_name: (dom.employeeNameInput.value || t('edge_default_name')).trim() || t('edge_default_name'),
                     latitude: 95.1234567,
                     longitude: 210.5000000,
-                    location_label: 'Koordinat Tidak Valid',
+                    location_label: t('edge_location_label'),
                     client_reported_time: getSimulatedClientDate().toISOString(),
                     client_clock_offset_minutes: appState.simulatedOffsetMinutes,
                 });
@@ -1799,8 +1829,8 @@
             if (entered !== expected) {
                 showVerdict({
                     isValid: false,
-                    headline: 'PIN Bagian Kepegawaian Salah',
-                    detail: `Gunakan PIN demo: ${expected} untuk membuka akses dekripsi lokal.`,
+                    headline: t('hrd_wrong_pin_headline'),
+                    detail: t('hrd_wrong_pin_detail', { pin: expected }),
                 });
                 return;
             }
@@ -1809,7 +1839,7 @@
             appendSysLog({
                 step: 'HRD_MODE_UNLOCKED',
                 status: 'OK',
-                detail: 'Mode Bagian Kepegawaian aktif. Private Key lokal siap mendekripsi foto .enc di browser.',
+                detail: t('hrd_unlocked_log'),
             });
         });
 
@@ -1819,7 +1849,7 @@
             appendSysLog({
                 step: 'HRD_MODE_LOCKED',
                 status: 'OK',
-                detail: 'Mode Kepegawaian dikunci kembali (tampilan kembali ke sisi Developer/Umum).',
+                detail: t('hrd_locked_log'),
             });
         });
 
@@ -1865,7 +1895,7 @@
             const willOpen = dom.inspectorRawJson.hidden;
             dom.inspectorRawJson.hidden = !willOpen;
             dom.btnToggleRawJson.setAttribute('aria-expanded', String(willOpen));
-            dom.rawJsonBtnLabel.textContent = willOpen ? 'Tutup Detail' : 'Detail Teknis';
+            dom.rawJsonBtnLabel.textContent = willOpen ? t('raw_json_close') : t('raw_json_open');
         });
 
         // Filter tabs
