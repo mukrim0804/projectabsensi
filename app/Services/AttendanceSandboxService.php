@@ -87,7 +87,10 @@ class AttendanceSandboxService
                 [
                     'step' => 'SANDBOX_SESSION',
                     'status' => 'OK',
-                    'detail' => "Sesi Zero-Auth aktif ({$sandboxToken}); radius perimeter {$office->radius_meters}m siap diuji.",
+                    'detail' => __('attendance.api.sandbox_active_detail', [
+                        'token' => $sandboxToken,
+                        'radius' => $office->radius_meters,
+                    ]),
                 ],
             ];
 
@@ -95,7 +98,10 @@ class AttendanceSandboxService
                 $trace[] = [
                     'step' => 'AUTO_PURGE_10M',
                     'status' => 'WARN',
-                    'detail' => "Pembersihan otomatis TTL 10 menit menghapus {$purged['deleted_files']} file .enc kedaluwarsa.",
+                    'detail' => __('attendance.api.auto_purge_detail', [
+                        'ttl' => $this->photoTtlMinutes(),
+                        'files' => $purged['deleted_files'],
+                    ]),
                 ];
             }
 
@@ -115,12 +121,17 @@ class AttendanceSandboxService
                 [
                     'step' => 'SANDBOX_AUTO_SEED',
                     'status' => 'OK',
-                    'detail' => "Token baru {$sandboxToken} dibuat dengan 1 kantor simulasi (radius {$office->radius_meters}m) & 4 catatan audit awal.",
+                    'detail' => __('attendance.api.sandbox_seeded_detail', [
+                        'token' => $sandboxToken,
+                        'radius' => $office->radius_meters,
+                    ]),
                 ],
                 [
                     'step' => 'PRIVACY_POLICY_10M',
                     'status' => 'OK',
-                    'detail' => "Vault E2EE aktif: foto Timemark dienkripsi RSA-OAEP+AES-256-GCM di browser & auto-hapus maks {$this->photoTtlMinutes()} menit.",
+                    'detail' => __('attendance.api.privacy_policy_detail', [
+                        'ttl' => $this->photoTtlMinutes(),
+                    ]),
                 ],
             ],
         ];
@@ -143,7 +154,11 @@ class AttendanceSandboxService
         $preset = collect(config('attendance.presets', []))->firstWhere('key', $presetKey);
         $targetDistance = (float) ($preset['distance_meters'] ?? 15.0);
         $bearing = (float) ($preset['bearing_deg'] ?? 45.0);
-        $shortLabel = (string) ($preset['short_label'] ?? 'Kantor Dekat (~15m)');
+        $shortLabel = $this->localizedPresetField(
+            $presetKey,
+            'short_label',
+            (string) ($preset['short_label'] ?? 'Kantor Dekat (~15m)')
+        );
 
         $dest = $this->haversine->destinationPoint($anchorLat, $anchorLng, $targetDistance, $bearing);
         $verifiedDistance = $this->haversine->distanceMeters(
@@ -154,7 +169,7 @@ class AttendanceSandboxService
         );
 
         $office->forceFill([
-            'name' => "Kantor GeoField — {$shortLabel}",
+            'name' => __('attendance.office.synced_name', ['label' => $shortLabel]),
             'latitude' => $dest['latitude'],
             'longitude' => $dest['longitude'],
         ])->save();
@@ -164,7 +179,7 @@ class AttendanceSandboxService
         return [
             'office' => [
                 'id' => $office->id,
-                'name' => $office->name,
+                'name' => $this->localizeStoredOfficeName($office->name),
                 'latitude' => $office->latitude,
                 'longitude' => $office->longitude,
                 'latitude_formatted' => $this->haversine->formatDecimal7($office->latitude),
@@ -178,13 +193,12 @@ class AttendanceSandboxService
                 [
                     'step' => 'OFFICE_SIMULATION_SYNC',
                     'status' => $verifiedDistance <= $office->radius_meters ? 'OK' : 'WARN',
-                    'detail' => sprintf(
-                        'Kantor digeser %s m dari GPS pengguna ke (%s, %s) | radius batas %dm.',
-                        number_format($verifiedDistance, 1, '.', ''),
-                        $this->haversine->formatDecimal7($office->latitude),
-                        $this->haversine->formatDecimal7($office->longitude),
-                        $office->radius_meters
-                    ),
+                    'detail' => __('attendance.api.office_sync_detail', [
+                        'dist' => number_format($verifiedDistance, 1, '.', ''),
+                        'lat' => $this->haversine->formatDecimal7($office->latitude),
+                        'lng' => $this->haversine->formatDecimal7($office->longitude),
+                        'radius' => $office->radius_meters,
+                    ]),
                 ],
             ],
         ];
@@ -215,12 +229,17 @@ class AttendanceSandboxService
                 [
                     'step' => 'SANDBOX_RESET',
                     'status' => 'OK',
-                    'detail' => "Sandbox {$sandboxToken} direset: {$deletedFiles} file .enc dihapus & 4 catatan demo awal dimuat ulang.",
+                    'detail' => __('attendance.api.reset_trace_detail', [
+                        'token' => $sandboxToken,
+                        'files' => $deletedFiles,
+                    ]),
                 ],
                 [
                     'step' => 'PERIMETER_RESTORED',
                     'status' => 'OK',
-                    'detail' => "Radius perimeter kantor kembali ke {$office->radius_meters}m.",
+                    'detail' => __('attendance.api.perimeter_restored_detail', [
+                        'radius' => $office->radius_meters,
+                    ]),
                 ],
             ],
         ];
@@ -264,7 +283,10 @@ class AttendanceSandboxService
                 [
                     'step' => 'INSTANT_WIPE_COMPLETE',
                     'status' => 'WARN',
-                    'detail' => "Penghapusan instan selesai: {$deletedFiles} file foto terenkripsi (.enc) & {$deletedRecords} record absensi dimusnahkan permanen (0 byte tersisa).",
+                    'detail' => __('attendance.api.wipe_trace_detail', [
+                        'files' => $deletedFiles,
+                        'records' => $deletedRecords,
+                    ]),
                 ],
             ],
         ];
@@ -297,15 +319,17 @@ class AttendanceSandboxService
         )->count();
 
         $presets = collect(config('attendance.presets', []))->map(function (array $preset): array {
+            $key = (string) $preset['key'];
+
             return [
-                'key' => $preset['key'],
-                'label' => $preset['label'],
-                'short_label' => $preset['short_label'],
+                'key' => $key,
+                'label' => $this->localizedPresetField($key, 'label', (string) $preset['label']),
+                'short_label' => $this->localizedPresetField($key, 'short_label', (string) $preset['short_label']),
                 'badge' => $preset['badge'],
                 'distance_meters' => (float) $preset['distance_meters'],
                 'bearing_deg' => (float) ($preset['bearing_deg'] ?? 45.0),
                 'expected_status' => $preset['expected_status'],
-                'description' => $preset['description'],
+                'description' => $this->localizedPresetField($key, 'description', (string) $preset['description']),
                 'latitude' => (float) $preset['latitude'],
                 'longitude' => (float) $preset['longitude'],
                 'latitude_formatted' => $this->haversine->formatDecimal7((float) $preset['latitude']),
@@ -322,9 +346,9 @@ class AttendanceSandboxService
             'clock' => $this->getServerClockPayload(),
             'office' => [
                 'id' => $office->id,
-                'name' => $office->name,
+                'name' => $this->localizeStoredOfficeName($office->name),
                 'code' => (string) config('attendance.office.code', 'STN-GF-01'),
-                'address' => (string) config('attendance.office.address', ''),
+                'address' => __('attendance.office.default_address'),
                 'latitude' => $office->latitude,
                 'longitude' => $office->longitude,
                 'latitude_formatted' => $this->haversine->formatDecimal7($office->latitude),
@@ -387,13 +411,12 @@ class AttendanceSandboxService
                 'accepted' => false,
                 'http_status' => 409,
                 'code' => 'ALREADY_CHECKED_IN_TODAY',
-                'message' => sprintf(
-                    'Absen hari ini sudah tercatat VALID untuk %s pada pukul %s %s. Setiap karyawan hanya dapat absen valid %d kali sehari.',
-                    $employeeName,
-                    $existingTime,
-                    $this->timezoneLabel(),
-                    $maxValidPerDay
-                ),
+                'message' => __('attendance.api.duplicate_message', [
+                    'name' => $employeeName,
+                    'time' => $existingTime,
+                    'tz' => $this->timezoneLabel(),
+                    'max' => $maxValidPerDay,
+                ]),
                 'evaluation' => [
                     'status' => 'BLOCKED_DUPLICATE',
                     'valid_today_count' => $validTodayRecords->count(),
@@ -410,7 +433,10 @@ class AttendanceSandboxService
                     [
                         'step' => 'DAILY_QUOTA_GUARD_409',
                         'status' => 'FAIL',
-                        'detail' => "Anti-spam aktif: \"{$employeeName}\" sudah absen VALID hari ini pukul {$existingTime}. Permintaan duplikat ditolak (HTTP 409).",
+                        'detail' => __('attendance.api.duplicate_trace', [
+                            'name' => $employeeName,
+                            'time' => $existingTime,
+                        ]),
                     ],
                 ],
                 'latency_ms' => $latencyMs,
@@ -454,13 +480,12 @@ class AttendanceSandboxService
                 'http_status' => 429,
                 'code' => 'REJECTED_LIMIT_REACHED',
                 'needs_hrd_contact' => true,
-                'message' => sprintf(
-                    'Batas maksimal %d kali absen tidak valid hari ini sudah tercapai untuk %s (jarak saat ini %s m, batas %dm). Mohon penuhi ketentuan lokasi di dalam radius kantor. Jika Anda sudah di kantor namun GPS tetap bermasalah, silakan hubungi Bagian Kepegawaian.',
-                    $maxRejectedPerDay,
-                    $employeeName,
-                    number_format($distanceMeters, 1, '.', ''),
-                    $allowedRadius
-                ),
+                'message' => __('attendance.api.rejected_limit_message', [
+                    'max' => $maxRejectedPerDay,
+                    'name' => $employeeName,
+                    'dist' => number_format($distanceMeters, 1, '.', ''),
+                    'radius' => $allowedRadius,
+                ]),
                 'evaluation' => [
                     'status' => 'BLOCKED_SPAM_REJECTED',
                     'distance_meters' => $distanceMeters,
@@ -480,13 +505,13 @@ class AttendanceSandboxService
                     [
                         'step' => 'REJECTED_LIMIT_GUARD_429',
                         'status' => 'FAIL',
-                        'detail' => sprintf(
-                            'Anti-spam aktif: "%s" sudah mencapai %d/%d percobaan tidak valid hari ini (jarak %s m). Diminta memenuhi ketentuan radius 100m atau hubungi Bagian Kepegawaian.',
-                            $employeeName,
-                            $rejectedTodayCount,
-                            $maxRejectedPerDay,
-                            number_format($distanceMeters, 1, '.', '')
-                        ),
+                        'detail' => __('attendance.api.rejected_limit_trace', [
+                            'name' => $employeeName,
+                            'count' => $rejectedTodayCount,
+                            'max' => $maxRejectedPerDay,
+                            'dist' => number_format($distanceMeters, 1, '.', ''),
+                            'radius' => $allowedRadius,
+                        ]),
                     ],
                 ],
                 'latency_ms' => $latencyMs,
@@ -500,16 +525,15 @@ class AttendanceSandboxService
 
         $rejectionReason = $isWithinRadius
             ? null
-            : sprintf(
-                'Di luar radius kantor (%s m; melebihi batas %dm sebesar +%s m).',
-                number_format($distanceMeters, 2, '.', ''),
-                $allowedRadius,
-                number_format($excessMeters, 2, '.', '')
-            );
+            : __('attendance.api.rejection_reason', [
+                'dist' => number_format($distanceMeters, 2, '.', ''),
+                'radius' => $allowedRadius,
+                'excess' => number_format($excessMeters, 2, '.', ''),
+            ]);
 
         $locationLabel = isset($payload['location_label']) && is_string($payload['location_label']) && trim($payload['location_label']) !== ''
             ? trim($payload['location_label'])
-            : ($isWithinRadius ? 'Dalam Radius Kantor' : 'Di Luar Radius Kantor');
+            : ($isWithinRadius ? __('attendance.office.in_radius_label') : __('attendance.office.out_radius_label'));
 
         $gpsSource = (string) ($payload['gps_source'] ?? 'REALTIME_GPS');
         $photoSource = (string) ($payload['photo_source'] ?? 'NONE');
@@ -569,35 +593,39 @@ class AttendanceSandboxService
 
         $latencyMs = round((microtime(true) - $startedAt) * 1000, 2);
 
+        $skewMinutes = (int) round($clockSkewSeconds / 60);
+        $skewSigned = ($skewMinutes > 0 ? '+' : '').$skewMinutes;
+
         $trace = [
             [
                 'step' => 'CLOCK_AUTHORITY',
                 'status' => $clockTamperDetected ? 'WARN' : 'OK',
                 'detail' => $clockTamperDetected
-                    ? sprintf(
-                        'Jam perangkat digeser (%+d mnt) -> DIABAIKAN. Server mengunci waktu resmi %s %s.',
-                        (int) round($clockSkewSeconds / 60),
-                        $serverNow->format('H:i:s'),
-                        $this->timezoneLabel()
-                    )
-                    : sprintf(
-                        'Waktu klien diabaikan; jam otoritas server dikunci ke %s %s.',
-                        $serverNow->format('H:i:s'),
-                        $this->timezoneLabel()
-                    ),
+                    ? __('attendance.api.clock_tamper_trace', [
+                        'skew' => $skewSigned,
+                        'time' => $serverNow->format('H:i:s'),
+                        'tz' => $this->timezoneLabel(),
+                    ])
+                    : __('attendance.api.clock_ok_trace', [
+                        'time' => $serverNow->format('H:i:s'),
+                        'tz' => $this->timezoneLabel(),
+                    ]),
             ],
             [
                 'step' => 'HAVERSINE_DISTANCE',
                 'status' => $isWithinRadius ? 'OK' : 'FAIL',
-                'detail' => sprintf(
-                    'Haversine (%s): jarak %s m vs radius %dm (%s).',
-                    $gpsSource,
-                    number_format($distanceMeters, 2, '.', ''),
-                    $allowedRadius,
-                    $isWithinRadius
-                        ? sprintf('aman -%s m', number_format($allowedRadius - $distanceMeters, 2, '.', ''))
-                        : sprintf('lewat +%s m', number_format($excessMeters, 2, '.', ''))
-                ),
+                'detail' => __('attendance.api.haversine_trace', [
+                    'source' => $gpsSource,
+                    'dist' => number_format($distanceMeters, 2, '.', ''),
+                    'radius' => $allowedRadius,
+                    'delta' => $isWithinRadius
+                        ? __('attendance.api.haversine_safe', [
+                            'margin' => number_format($allowedRadius - $distanceMeters, 2, '.', ''),
+                        ])
+                        : __('attendance.api.haversine_over', [
+                            'excess' => number_format($excessMeters, 2, '.', ''),
+                        ]),
+                ]),
             ],
         ];
 
@@ -605,64 +633,58 @@ class AttendanceSandboxService
             $trace[] = [
                 'step' => 'E2EE_VAULT_STORED',
                 'status' => 'OK',
-                'detail' => sprintf(
-                    'Foto disimpan sebagai ciphertext .enc (%s KB, %s). Server/developer tidak dapat mendekripsi; auto-hapus dalam %d menit.',
-                    number_format($photoSizeBytes / 1024, 1, '.', ''),
-                    $encryptionAlg,
-                    $this->photoTtlMinutes()
-                ),
+                'detail' => __('attendance.api.e2ee_stored_trace', [
+                    'kb' => number_format($photoSizeBytes / 1024, 1, '.', ''),
+                    'alg' => $encryptionAlg,
+                    'ttl' => $this->photoTtlMinutes(),
+                ]),
             ];
         }
 
         $trace[] = [
             'step' => 'AUDIT_TRAIL_INSERT',
             'status' => $isWithinRadius ? 'OK' : 'WARN',
-            'detail' => sprintf(
-                'INSERT attendances #%d status %s (jejak audit keamanan tersimpan).',
-                $record->id,
-                $status
-            ),
+            'detail' => __('attendance.api.audit_insert_trace', [
+                'id' => $record->id,
+                'status' => $status,
+            ]),
         ];
 
         $e2eeNote = $encryptedPhotoPath !== null
-            ? " Foto dikunci E2EE & otomatis terhapus dalam {$this->photoTtlMinutes()} menit."
+            ? __('attendance.api.e2ee_note', ['ttl' => $this->photoTtlMinutes()])
             : '';
 
         $rejectedGuidance = $remainingRejectedQuota > 0
-            ? sprintf(
-                ' (Percobaan tidak valid %d dari %d hari ini — mohon penuhi ketentuan berada di dalam radius %dm).',
-                $newRejectedCount,
-                $maxRejectedPerDay,
-                $allowedRadius
-            )
-            : sprintf(
-                ' (Percobaan tidak valid %d dari %d — batas maksimal tercapai. Mohon penuhi ketentuan radius %dm, atau jika GPS bermasalah silakan hubungi Bagian Kepegawaian).',
-                $newRejectedCount,
-                $maxRejectedPerDay,
-                $allowedRadius
-            );
+            ? __('attendance.api.rejected_guidance_remaining', [
+                'count' => $newRejectedCount,
+                'max' => $maxRejectedPerDay,
+                'radius' => $allowedRadius,
+            ])
+            : __('attendance.api.rejected_guidance_exhausted', [
+                'count' => $newRejectedCount,
+                'max' => $maxRejectedPerDay,
+                'radius' => $allowedRadius,
+            ]);
 
         return [
             'accepted' => $isWithinRadius,
             'http_status' => $isWithinRadius ? 201 : 422,
             'needs_hrd_contact' => ! $isWithinRadius && $remainingRejectedQuota === 0,
             'message' => $isWithinRadius
-                ? sprintf(
-                    'Absen VALID dicatat pukul %s %s (jarak %s m). Kuota absen valid hari ini terpenuhi (1/1).%s%s',
-                    $serverNow->format('H:i:s'),
-                    $this->timezoneLabel(),
-                    number_format($distanceMeters, 1, '.', ''),
-                    $clockTamperDetected ? ' Jam perangkat yang diubah diabaikan server.' : '',
-                    $e2eeNote
-                )
-                : sprintf(
-                    'Absen DITOLAK: jarak %s m melewati batas %dm (+%s m).%s%s',
-                    number_format($distanceMeters, 1, '.', ''),
-                    $allowedRadius,
-                    number_format($excessMeters, 1, '.', ''),
-                    $rejectedGuidance,
-                    $e2eeNote
-                ),
+                ? __('attendance.api.checkin_valid_message', [
+                    'time' => $serverNow->format('H:i:s'),
+                    'tz' => $this->timezoneLabel(),
+                    'dist' => number_format($distanceMeters, 1, '.', ''),
+                    'tamper' => $clockTamperDetected ? __('attendance.api.clock_tamper_note') : '',
+                    'e2ee' => $e2eeNote,
+                ])
+                : __('attendance.api.checkin_rejected_message', [
+                    'dist' => number_format($distanceMeters, 1, '.', ''),
+                    'radius' => $allowedRadius,
+                    'excess' => number_format($excessMeters, 1, '.', ''),
+                    'guidance' => $rejectedGuidance,
+                    'e2ee' => $e2eeNote,
+                ]),
             'attendance' => $this->serializeAttendance($record, $allowedRadius),
             'evaluation' => [
                 'status' => $status,
@@ -714,7 +736,7 @@ class AttendanceSandboxService
                 'http_status' => 404,
                 'payload' => [
                     'code' => 'NOT_FOUND',
-                    'message' => 'Data absensi tidak ditemukan pada sesi sandbox Anda.',
+                    'message' => __('attendance.api.blob_not_found'),
                 ],
             ];
         }
@@ -724,13 +746,13 @@ class AttendanceSandboxService
                 'http_status' => 410,
                 'payload' => [
                     'code' => 'PHOTO_EXPIRED_AND_PURGED',
-                    'message' => 'Foto terenkripsi telah melewati batas 10 menit dan sudah dihapus permanen dari server.',
+                    'message' => __('attendance.api.blob_purged', ['ttl' => $this->photoTtlMinutes()]),
                     'purged_at' => $record->photo_purged_at->format('Y-m-d H:i:s'),
                     'trace' => [
                         [
                             'step' => 'VAULT_410_GONE',
                             'status' => 'WARN',
-                            'detail' => "Record #{$record->id} sudah kedaluwarsa & dihapus dari disk server (HTTP 410 Gone).",
+                            'detail' => __('attendance.api.blob_purged_trace', ['id' => $record->id]),
                         ],
                     ],
                 ],
@@ -742,7 +764,7 @@ class AttendanceSandboxService
                 'http_status' => 404,
                 'payload' => [
                     'code' => 'NO_ENCRYPTED_PHOTO',
-                    'message' => 'Catatan absensi ini tidak memiliki lampiran foto terenkripsi.',
+                    'message' => __('attendance.api.blob_no_photo'),
                 ],
             ];
         }
@@ -762,7 +784,7 @@ class AttendanceSandboxService
                 'http_status' => 410,
                 'payload' => [
                     'code' => 'PHOTO_EXPIRED_AND_PURGED',
-                    'message' => 'Batas 10 menit tercapai. File .enc baru saja dihapus otomatis dari server.',
+                    'message' => __('attendance.api.blob_just_purged', ['ttl' => $this->photoTtlMinutes()]),
                 ],
             ];
         }
@@ -773,7 +795,7 @@ class AttendanceSandboxService
                 'http_status' => 410,
                 'payload' => [
                     'code' => 'BLOB_MISSING_OR_PURGED',
-                    'message' => 'File terenkripsi sudah tidak tersedia di penyimpanan sementara server.',
+                    'message' => __('attendance.api.blob_missing'),
                 ],
             ];
         }
@@ -800,7 +822,10 @@ class AttendanceSandboxService
                     [
                         'step' => 'E2EE_BLOB_SERVED',
                         'status' => 'OK',
-                        'detail' => "Server mengirim raw ciphertext .enc #{$record->id} ({$record->photo_size_bytes} B). Dekripsi hanya mungkin di browser Bagian Kepegawaian.",
+                        'detail' => __('attendance.api.blob_served_trace', [
+                            'id' => $record->id,
+                            'bytes' => $record->photo_size_bytes,
+                        ]),
                     ],
                 ],
             ],
@@ -966,7 +991,7 @@ class AttendanceSandboxService
             'server_date_short' => $serverTime->format('d M Y'),
             'timezone_label' => $this->timezoneLabel(),
             'status' => $record->status,
-            'location_label' => $record->location_label,
+            'location_label' => $this->localizeStoredLocationLabel($record->location_label),
             'gps_source' => $record->gps_source ?? 'FALLBACK_DEFAULT',
             'photo_source' => $record->photo_source ?? 'NONE',
             'has_encrypted_photo' => $hasActivePhoto,
@@ -981,5 +1006,71 @@ class AttendanceSandboxService
             'clock_skew_seconds' => $skewSeconds,
             'clock_tamper_detected' => abs($skewSeconds) >= $tamperThreshold,
         ];
+    }
+
+    private function localizedPresetField(string $presetKey, string $field, string $fallback): string
+    {
+        $translationKey = "attendance.presets.{$presetKey}.{$field}";
+        $translated = __($translationKey);
+
+        return is_string($translated) && $translated !== $translationKey ? $translated : $fallback;
+    }
+
+    private function localizeStoredOfficeName(string $rawName): string
+    {
+        $trimmed = trim($rawName);
+
+        if ($trimmed === 'Kantor GeoField (Simulasi Jarak)' || $trimmed === 'GeoField Office (Distance Simulation)') {
+            return __('attendance.office.default_name');
+        }
+
+        foreach (['in_office', 'outside_radius', 'out_of_town'] as $key) {
+            $idLabel = __('attendance.presets.'.$key.'.short_label', [], 'id');
+            $enLabel = __('attendance.presets.'.$key.'.short_label', [], 'en');
+
+            if (
+                $trimmed === "Kantor GeoField — {$idLabel}"
+                || $trimmed === "GeoField Office — {$enLabel}"
+                || $trimmed === "Kantor GeoField — {$enLabel}"
+                || $trimmed === "GeoField Office — {$idLabel}"
+            ) {
+                return __('attendance.office.synced_name', [
+                    'label' => __('attendance.presets.'.$key.'.short_label'),
+                ]);
+            }
+        }
+
+        return $rawName;
+    }
+
+    private function localizeStoredLocationLabel(?string $rawLabel): ?string
+    {
+        if ($rawLabel === null || trim($rawLabel) === '') {
+            return $rawLabel;
+        }
+
+        $trimmed = trim($rawLabel);
+
+        foreach (['in_office', 'outside_radius', 'out_of_town'] as $key) {
+            $idLabel = __('attendance.presets.'.$key.'.short_label', [], 'id');
+            $enLabel = __('attendance.presets.'.$key.'.short_label', [], 'en');
+            if ($trimmed === $idLabel || $trimmed === $enLabel) {
+                return __('attendance.presets.'.$key.'.short_label');
+            }
+        }
+
+        if ($trimmed === 'Dalam Radius Kantor' || $trimmed === 'Inside Office Perimeter') {
+            return __('attendance.office.in_radius_label');
+        }
+
+        if ($trimmed === 'Di Luar Radius Kantor' || $trimmed === 'Outside Office Perimeter') {
+            return __('attendance.office.out_radius_label');
+        }
+
+        if ($trimmed === 'Koordinat Tidak Valid' || $trimmed === 'Invalid Coordinates') {
+            return __('attendance.js.edge_location_label');
+        }
+
+        return $rawLabel;
     }
 }
