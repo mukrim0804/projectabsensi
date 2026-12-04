@@ -29,13 +29,13 @@ class EphemeralVaultService
     {
         $rawBytes = base64_decode($base64Ciphertext, true);
         if ($rawBytes === false || $rawBytes === '') {
-            throw new InvalidArgumentException('Payload terenkripsi tidak valid (bukan base64 sah).');
+            throw new InvalidArgumentException(__('attendance.api.vault_invalid_b64'));
         }
 
         $maxBytes = (int) config('attendance.max_encrypted_payload_bytes', 650000);
         $sizeBytes = strlen($rawBytes);
         if ($sizeBytes > $maxBytes) {
-            throw new InvalidArgumentException("Ukuran payload terenkripsi melebihi batas {$maxBytes} byte.");
+            throw new InvalidArgumentException(__('attendance.api.vault_too_large', ['max' => $maxBytes]));
         }
 
         $safeToken = preg_replace('/[^A-Za-z0-9_-]/', '', $sandboxToken) ?: 'SBX-ANON';
