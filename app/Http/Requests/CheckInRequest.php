@@ -42,16 +42,16 @@ class CheckInRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'employee_name.required' => 'Nama karyawan wajib diisi sebelum melakukan absen.',
-            'employee_name.min' => 'Nama karyawan minimal 2 huruf.',
-            'latitude.required' => 'Koordinat latitude wajib dikirim.',
-            'latitude.numeric' => 'Koordinat latitude harus berupa angka desimal valid.',
-            'latitude.between' => 'Koordinat latitude di luar rentang bumi valid (-90 hingga 90 derajat).',
-            'longitude.required' => 'Koordinat longitude wajib dikirim.',
-            'longitude.numeric' => 'Koordinat longitude harus berupa angka desimal valid.',
-            'longitude.between' => 'Koordinat longitude di luar rentang bumi valid (-180 hingga 180 derajat).',
-            'wrapped_key_b64.required_with' => 'Kunci enkripsi E2EE (wrapped_key) wajib disertakan bersama foto terenkripsi.',
-            'encryption_iv_b64.required_with' => 'Vector inisialisasi (IV) AES-GCM wajib disertakan bersama foto terenkripsi.',
+            'employee_name.required' => __('attendance.api.validation.employee_name_required'),
+            'employee_name.min' => __('attendance.api.validation.employee_name_min'),
+            'latitude.required' => __('attendance.api.validation.latitude_required'),
+            'latitude.numeric' => __('attendance.api.validation.latitude_numeric'),
+            'latitude.between' => __('attendance.api.validation.latitude_between'),
+            'longitude.required' => __('attendance.api.validation.longitude_required'),
+            'longitude.numeric' => __('attendance.api.validation.longitude_numeric'),
+            'longitude.between' => __('attendance.api.validation.longitude_between'),
+            'wrapped_key_b64.required_with' => __('attendance.api.validation.wrapped_key_required_with'),
+            'encryption_iv_b64.required_with' => __('attendance.api.validation.encryption_iv_required_with'),
         ];
     }
 
@@ -60,7 +60,7 @@ class CheckInRequest extends FormRequest
         /** @var AttendanceSandboxService $service */
         $service = app(AttendanceSandboxService::class);
         $errors = $validator->errors()->toArray();
-        $firstError = $validator->errors()->first() ?: 'Payload koordinat atau input tidak valid.';
+        $firstError = $validator->errors()->first() ?: __('attendance.api.validation.fallback_error');
 
         throw new HttpResponseException(response()->json([
             'accepted' => false,
@@ -72,7 +72,7 @@ class CheckInRequest extends FormRequest
                 [
                     'step' => 'INPUT_GUARD_422',
                     'status' => 'FAIL',
-                    'detail' => "Validasi Laravel menolak payload sebelum menyentuh database: {$firstError}",
+                    'detail' => __('attendance.api.validation.trace_detail', ['error' => $firstError]),
                 ],
             ],
         ], 422));
