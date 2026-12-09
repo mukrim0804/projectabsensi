@@ -7,6 +7,7 @@ use App\Models\OfficeLocation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class AttendanceSandboxService
@@ -407,6 +408,16 @@ class AttendanceSandboxService
                 : $serverNow->format('H:i:s');
             $latencyMs = round((microtime(true) - $startedAt) * 1000, 2);
 
+            $this->logSecurityEvent('warning', 'checkin.duplicate_blocked', [
+                'sandbox_token' => $sandboxToken,
+                'employee_hash' => substr(hash('sha256', $normalizedName), 0, 12),
+                'status' => 'BLOCKED_DUPLICATE',
+                'http_status' => 409,
+                'valid_today_count' => $validTodayRecords->count(),
+                'rejected_today_count' => $rejectedTodayCount,
+                'latency_ms' => $latencyMs,
+            ]);
+
             return [
                 'accepted' => false,
                 'http_status' => 409,
@@ -474,6 +485,19 @@ class AttendanceSandboxService
         // 4. Anti-Spam Guard for Repeated Invalid Attempts (> 2 REJECTED per day)
         if (! $isWithinRadius && $rejectedTodayCount >= $maxRejectedPerDay) {
             $latencyMs = round((microtime(true) - $startedAt) * 1000, 2);
+
+            $this->logSecurityEvent('warning', 'checkin.rejected_quota_blocked', [
+                'sandbox_token' => $sandboxToken,
+                'employee_hash' => substr(hash('sha256', $normalizedName), 0, 12),
+                'status' => 'BLOCKED_SPAM_REJECTED',
+                'http_status' => 429,
+                'distance_meters' => $distanceMeters,
+                'allowed_radius_meters' => $allowedRadius,
+                'excess_meters' => $excessMeters,
+                'rejected_today_count' => $rejectedTodayCount,
+                'clock_tamper_detected' => $clockTamperDetected,
+                'latency_ms' => $latencyMs,
+            ]);
 
             return [
                 'accepted' => false,
@@ -592,6 +616,26 @@ class AttendanceSandboxService
         ]);
 
         $latencyMs = round((microtime(true) - $startedAt) * 1000, 2);
+
+        $this->logSecurityEvent(
+            $isWithinRadius && ! $clockTamperDetected ? 'info' : 'warning',
+            $isWithinRadius ? 'checkin.valid' : 'checkin.perimeter_violation',
+            [
+                'attendance_id' => $record->id,
+                'sandbox_token' => $sandboxToken,
+                'employee_hash' => substr(hash('sha256', $normalizedName), 0, 12),
+                'status' => $status,
+                'http_status' => $isWithinRadius ? 201 : 422,
+                'distance_meters' => $distanceMeters,
+                'allowed_radius_meters' => $allowedRadius,
+                'excess_meters' => $excessMeters,
+                'gps_source' => $gpsSource,
+                'photo_encrypted_e2ee' => $encryptedPhotoPath !== null,
+                'clock_skew_seconds' => $clockSkewSeconds,
+                'clock_tamper_detected' => $clockTamperDetected,
+                'latency_ms' => $latencyMs,
+            ]
+        );
 
         $skewMinutes = (int) round($clockSkewSeconds / 60);
         $skewSigned = ($skewMinutes > 0 ? '+' : '').$skewMinutes;
@@ -1072,5 +1116,21 @@ class AttendanceSandboxService
         }
 
         return $rawLabel;
+    }
+
+    /**
+     * Emit structured JSON security telemetry without leaking raw PII or E2EE key/plaintext data.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function logSecurityEvent(string $level, string $event, array $context): void
+    {
+        try {
+            Log::channel('attendance_json')->log($level, $event, array_merge([
+                'event' => $event,
+            ], $context));
+        } catch (Throwable) {
+            // Never interrupt attendance processing if log storage is temporarily unwritable.
+        }
     }
 }
