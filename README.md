@@ -1,86 +1,69 @@
-# GeoField Perimeter — Aplikasi Absensi Anti-Curang (Laravel)
+# GeoField Perimeter — Anti-Fraud GPS & E2EE Timemark Attendance
 
-Aplikasi **Absensi Anti-Curang (Geofence & Server Authority Clock)** berbasis **Laravel 13** yang dirancang sebagai live demo portofolio interaktif berpola **Zero-Auth Sandbox** untuk mendemonstrasikan pola pikir keamanan aplikasi (*security mindset*): **sinkronisasi jam otoritas server**, **kalkulasi jarak permukaan bumi menggunakan rumus Haversine di sisi backend**, **validasi ketat batas koordinat WGS84**, serta **Security Audit Trail** yang mencatat seluruh percobaan absensi — termasuk yang ditolak (`REJECTED`).
+[![CI](https://github.com/mukrim0804/projectabsensi/actions/workflows/ci.yml/badge.svg)](https://github.com/mukrim0804/projectabsensi/actions/workflows/ci.yml)
 
----
+**Live Demo:** [https://absen.mukrim.my.id/?lang=en](https://absen.mukrim.my.id/?lang=en)
 
-## Prinsip Demo Portofolio (Zero-Auth Sandbox & Konsistensi Desktop + Mobile)
+GeoField Perimeter is a **Laravel 13 + Vanilla JS** Zero-Auth attendance verification sandbox demonstrating anti-fraud geofencing, server-authoritative clock enforcement, and zero-knowledge client-side photo encryption (`RSA-OAEP 2048 + AES-256-GCM`) with a strict 10-minute ephemeral storage policy.
 
-1. **Akses Instan Tanpa Login (`Zero-Auth Sandbox`)**:
-   - Setiap rekruter/HR yang membuka `/` otomatis memperoleh *guest sandbox token* unik melalui Laravel Session (contoh `SBX-4F9A`) sehingga seluruh pengujian terisolasi per pengunjung tanpa registrasi maupun login.
-2. **Pre-Seeded Data Otomatis + Tombol Reset Demo 1 Klik**:
-   - Saat halaman pertama kali dibuka, `AttendanceSandboxService` otomatis membuat **1 Stasiun Kantor (`office_locations`)** beradius **100 meter** beserta **4 catatan audit awal (`attendances`)** (gabungan `VALID`, `REJECTED` luar radius/luar kota, serta bukti deteksi manipulasi jam).
-   - Tombol **Reset** mengembalikan data sandbox ke kondisi awal dalam satu transaksi database.
-3. **System Log / Proof Indicator Real-Time**:
-   - Panel sudut layar menampilkan jejak proses backend yang benar-benar dieksekusi pada setiap permintaan: `CLOCK_AUTHORITY`, `COORDINATE_BOUNDS`, `HAVERSINE_DISTANCE`, `AUDIT_TRAIL_INSERT`, beserta latensi eksekusi (`ms`).
-4. **Konsisten di Web Desktop maupun Mobile**:
-   - Desktop menampilkan tata letak *split cartographic instrument* (Panel Kontrol Batu Tulis Gelap `#1E293B` + Kanvas Peta Topografi `#EFECE6`).
-   - Mobile menumpuk modul secara bersih tanpa *horizontal overflow*, mengubah tabel audit menjadi kartu survei yang mudah dibaca, menyertakan **Sticky Mobile Action Dock** untuk check-in cepat 1 ketukan, dan memosisikan tombol **System Log** di atas dock agar tidak pernah saling bertumpuk.
+## Core Features
+
+- **Backend Haversine Geofencing (`100 m` perimeter):** Validates WGS84 coordinates (`DECIMAL(10,7)`) server-side and supports relative office placement presets (`~15 m` valid, `~150 m` outside radius, `~5 km` out of town) anchored to the visitor's real-time GPS.
+- **Server Authority Clock:** Ignores client-supplied timestamps and injected `server_timestamp` fields while logging `clock_skew_seconds` for clock-tampering audit trails.
+- **Zero-Knowledge E2EE Timemark Photo Vault:** Captures live camera frames (or sample mode), stamps server time and distance on `<canvas>` (stripping EXIF), encrypts client-side before upload, and stores only opaque `.enc` ciphertext on disk. Only HR Verification Mode (`PIN: HRD-2026`) decrypts locally in the browser.
+- **10-Minute Auto-Purge & Instant Wipe:** Expired `.enc` files are permanently unlinked and return `HTTP 410 Gone`; `POST /api/attendance/purge-now` destroys all session ciphertext and records immediately.
+- **Daily Anti-Spam Quotas:** Enforces `1` `VALID` check-in (`HTTP 409 Conflict` on duplicates) and at most `2` `REJECTED` attempts (`HTTP 429 Too Many Requests` on the 3rd) per employee per server day.
+- **Production Readiness:** Stateless `GET /api/health` database probe (`200`/`503`), PII-redacted structured JSON security logging (`attendance_json` Monolog channel), bilingual EN/ID cross-subdomain cookie sync (`mukrim_lang`), and verified **PostgreSQL 16**, **MySQL 8**, and **SQLite** compatibility.
 
 ---
 
-## Logika Perlindungan Manipulasi Waktu (Server Authority Clock)
+## Architecture & Trade-offs
 
-Salah satu celah paling umum pada aplikasi absensi berbasis web/mobile adalah mempercayai stempel waktu yang dikirim dari perangkat pengguna (`new Date()` atau header waktu klien). Karyawan yang terlambat dapat dengan mudah memundurkan jam sistem operasi HP/laptop sebesar 2 jam agar terlihat check-in tepat waktu.
+GeoField Perimeter separates untrusted client telemetry from authoritative backend enforcement while keeping zero-knowledge custody over employee photos. On every check-in, the browser captures live GPS coordinates and camera frames via `getUserMedia`, draws a Timemark watermark onto an HTML5 `<canvas>` (stripping original EXIF metadata), and encrypts the image client-side with a fresh `AES-256-GCM` key wrapped under the HR public key (`RSA-OAEP 2048`). The Laravel backend never receives plaintext photos or private keys; it persists only opaque `.enc` ciphertext blobs in an ephemeral 10-minute vault enforced lazily on read, via scheduled `attendance:purge-expired`, and through one-click instant deletion (`/api/attendance/purge-now`).
 
-**Mekanisme perlindungan di aplikasi ini bekerja pada 4 lapis:**
+All security decisions remain strictly server-side: coordinates are validated against WGS84 bounds and evaluated using a great-circle Haversine formula against the sandbox office radius (`100 m`), while `server_timestamp` completely ignores client clocks and records skew for audit visibility. Daily quotas (`1` valid, at most `2` rejected per employee per server day) prevent database flooding without blocking recovery once an employee enters the perimeter.
 
-1. **Zero-Trust terhadap Input Waktu Frontend (`Record Layer`)**:
-   - Endpoint `POST /api/attendance/check-in` melalui `CheckInRequest` dan `AttendanceSandboxService::recordCheckIn()` **tidak pernah membaca atau menyimpan parameter waktu klien sebagai `server_timestamp`**.
-   - Bahkan jika klien sengaja menyuntikkan field `server_timestamp`, `timestamp`, atau memanipulasi `client_reported_time` melalui tombol **Simulasi Ubah Jam Browser (-2 Jam / +3 Jam)** maupun DevTools, server mengabaikannya sepenuhnya dan selalu memanggil `CarbonImmutable::now(config('attendance.timezone'))` di sisi PHP/Server.
-2. **Sinkronisasi Visual Jam Otoritas Server vs Jam Perangkat (`Dual Chronometer`)**:
-   - Server mengirimkan `server_epoch_ms` dan `timezone_label` saat halaman dimuat serta menyediakan endpoint sinkronisasi `GET /api/attendance/server-time`.
-   - Frontend menghitung `serverOffsetMs = server_epoch_ms - Date.now()` sehingga layar dapat menampilkan **Jam Otoritas Server** berdampingan dengan **Jam Perangkat (Browser)**. Saat tombol simulasi ubah jam ditekan, hanya Jam Perangkat yang bergeser sementara Jam Otoritas Server tetap terkunci.
-3. **Deteksi Anomali Selisih Jam (`Clock Skew Audit Detection`)**:
-   - Field opsional `client_reported_time` / `client_clock_offset_minutes` hanya diinspeksi untuk menghitung `clock_skew_seconds = client_timestamp - server_timestamp`.
-   - Jika selisih melebihi ambang toleransi (`>= 30 detik`), sistem menandai `clock_tamper_detected = true`, menyimpan bukti selisih di kolom audit (`clock_skew_seconds`, `client_reported_time`), dan menampilkan badge peringatan **"Jam klien -120m diabaikan"** pada tabel Audit Log & panel **System Log**.
-4. **Header Bukti HTTP**:
-   - Setiap respons check-in menyertakan header `X-Server-Authority-Time`, `X-Haversine-Distance-Meters`, dan `X-Attendance-Status` sebagai bukti langsung yang dapat diperiksa lewat Network tab browser.
+**Key trade-offs:** Using a Zero-Auth session sandbox lets reviewers test anti-fraud flows immediately without registration, trading multi-tenant RBAC for frictionless evaluation. Storing `.enc` blobs on local filesystem storage avoids object-storage dependencies on shared hosting and PHP `fileinfo` constraints, trading horizontal disk sharing for cPanel portability alongside PostgreSQL 16 and MySQL 8 compatibility.
 
----
-
-## Kalkulasi Jarak Haversine & Validasi Koordinat
-
-Seluruh perhitungan jarak dilakukan di backend (`App\Services\HaversineCalculator`) menggunakan jari-jari rata-rata bumi $R = 6\,371\,000\text{ meter}$:
-
-$$a = \sin^2\left(\frac{\Delta\phi}{2}\right) + \cos(\phi_1)\cos(\phi_2)\sin^2\left(\frac{\Delta\lambda}{2}\right)$$
-
-$$c = 2 \cdot \operatorname{atan2}\left(\sqrt{a}, \sqrt{1-a}\right), \qquad d = R \cdot c$$
-
-- **Validasi Rentang Koordinat (Edge Case Guard)**:
-  - `latitude` wajib numerik dalam rentang `[-90, 90]`.
-  - `longitude` wajib numerik dalam rentang `[-180, 180]`.
-  - Koordinat di luar rentang valid (tersedia tombol **Uji Koordinat Invalid HTTP 422**) langsung ditolak oleh `CheckInRequest` sebelum menyentuh database.
-- **Preset Simulasi Lapangan (untuk pengujian jarak jauh oleh HR)**:
-  - **Dalam Kantor (`~15 m`)** → dalam radius `100 m` → HTTP `201 Created`, status **`VALID`**.
-  - **Luar Radius (`~150 m`)** → selisih `+50 m` melewati batas `100 m` → HTTP `422 Unprocessable Entity`, status **`REJECTED`** (tetap disimpan ke tabel audit).
-  - **Luar Kota (`~5.0 km`)** → selisih `+4.9 km` melewati batas `100 m` → HTTP `422 Unprocessable Entity`, status **`REJECTED`** (tetap disimpan ke tabel audit).
-  - HR juga dapat **mengklik atau menggeser pin langsung pada peta Leaflet.js** untuk menguji titik koordinat kustom mana pun.
+```mermaid
+flowchart TD
+    A["Browser Client (GPS + Live Camera)"] --> B["HTML5 Canvas Timemark (Strip EXIF + Stamp Server Clock)"]
+    B --> C["WebCrypto E2EE (AES-256-GCM + RSA-OAEP 2048 Key Wrap)"]
+    C --> D["POST /api/attendance/check-in (Coords + Opaque Ciphertext)"]
+    D --> E["Input Guard + Daily Quota Check (409 Dup / 429 Spam)"]
+    E --> F["Server Authority Clock + Backend Haversine (R = 6,371,000 m)"]
+    F -->|"<= 100m (VALID / 201)"| G["Persist Audit Row (PG16/MySQL8) + JSON Security Log"]
+    F -->|"> 100m (REJECTED / 422)"| G
+    G --> H["Ephemeral Vault (.enc, TTL 10 min)"]
+    H -->|"Before TTL"| I["GET /encrypted-blob -> Browser HR Decrypt"]
+    H -->|"TTL Expired / Purge Now"| J["Physical Unlink -> HTTP 410 Gone"]
+```
 
 ---
 
-## ERD & Struktur Database
+## 1-Command Docker Setup (PostgreSQL 16 Default)
 
-Relasi antar entitas adalah **One-to-Many (`office_locations` 1 ──< N `attendances`)**:
+Starts non-root PHP 8.3-FPM (`appuser`, UID 1000), Nginx (`http://localhost:8080`), and PostgreSQL 16 with automatic migrations:
 
-| Tabel | Kolom Utama | Tipe & Analisa Desain |
-| :--- | :--- | :--- |
-| `office_locations` | `id`, `sandbox_token`, `name`, `latitude`, `longitude`, `radius_meters` | Koordinat pusat kantor bertipe **`DECIMAL(10,7)`** (akurasi ~1,1 cm di permukaan bumi) dengan batas radius default `100` meter. |
-| `attendances` | `id`, `sandbox_token`, `office_id`, `employee_name`, `submitted_lat`, `submitted_lng`, `distance_meters`, `server_timestamp`, `status`, `location_label`, `rejection_reason`, `client_reported_time`, `clock_skew_seconds` | **`submitted_lat` / `submitted_lng` (`DECIMAL(10,7)`)** menjaga presisi GPS tanpa galat biner float. Percobaan yang ditolak tetap disimpan dengan **`status = REJECTED`** sebagai *security audit trail*. |
+```bash
+docker compose up -d --build
+```
+
+Check container readiness:
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+Optional MySQL 8.4 profile (copy `.env.docker.example` to `.env.docker` and switch `DB_CONNECTION=mysql` / `DB_HOST=mysql` / `DB_PORT=3306`):
+
+```bash
+docker compose --profile mysql up -d --build
+```
 
 ---
 
-## Skenario Uji Cepat HR (40 Detik)
-
-1. Buka halaman utama `/` — tanpa login, peta perimeter 100m, jam otoritas server, dan 4 log audit awal langsung aktif.
-2. Pastikan preset **Dalam Kantor (15m)** terpilih → klik **Check-In** → sistem mencatat status **`VALID`** (HTTP `201`) dengan waktu otoritas server.
-3. Klik sakelar preset **Luar Radius (150m)** → perhatikan pin bergerak keluar dari lingkaran putus-putus 100m di peta Leaflet → klik **Check-In** → sistem menolak (HTTP `422`) dan tetap mencatat baris **`REJECTED`** di tabel Audit Log lengkap dengan selisih `+50.xx m`.
-4. (Opsional) Klik tombol simulasi jam **`-2 Jam`**, lalu klik **Check-In** → lihat bahwa jam browser mundur 2 jam, tetapi catatan di Audit Log & panel **System Log** membuktikan server mengabaikan jam browser dan mengunci waktu otoritas server.
-5. (Opsional) Klik **Uji Koordinat Invalid (HTTP 422)** untuk menguji penolakan koordinat di luar rentang bumi, lalu klik **Reset** untuk kembali ke data awal.
-
----
-
-## Menjalankan Lokal & Automated Tests
+## Local Development & Verification
 
 ```bash
 composer install
@@ -90,18 +73,21 @@ php artisan migrate
 php artisan serve --port=8004
 ```
 
-Buka di browser: `http://127.0.0.1:8004`
-
-Menjalankan seluruh unit & feature test (PHPUnit):
+Run the full test suite, syntax checks, and manual ephemeral vault purge:
 
 ```bash
+# PHPUnit feature & unit suite (SQLite in-memory by default; PostgreSQL 16 in CI)
 php artisan test
+
+# Vanilla JS syntax check
+node --check public/js/attendance.js
+
+# Manual 10-minute expired ciphertext purge
+php artisan attendance:purge-expired
 ```
 
----
+### Database Schema & Indexing
 
-## Tech Stack
-
-- **Backend**: Laravel 13, PHP 8.3, SQLite/MySQL compatible migrations (`DECIMAL(10,7)`), Service Layer (`HaversineCalculator`, `AttendanceSandboxService`), Form Request Validation (`CheckInRequest`)
-- **Frontend**: Blade Templates, Topographic Field Survey CSS (`#EFECE6`, `#1E293B`, `#EA580C`, `#0F766E`, Space Grotesk & JetBrains Mono), Vanilla JS, Leaflet.js + OpenStreetMap
-- **Testing**: PHPUnit 12 (Unit + Feature Tests)
+- **`office_locations`**: `id`, `sandbox_token`, `name`, `latitude DECIMAL(10,7)`, `longitude DECIMAL(10,7)`, `radius_meters` (default `100`).
+- **`attendances`**: `id`, `sandbox_token`, `office_id` (FK -> `office_locations`), `employee_name`, `submitted_lat DECIMAL(10,7)`, `submitted_lng DECIMAL(10,7)`, `distance_meters DECIMAL(10,2)`, `server_timestamp`, `status` (`VALID` / `REJECTED`), `gps_source`, `photo_source`, `encrypted_photo_path`, `encryption_alg`, `encryption_iv`, `wrapped_key`, `photo_sha256`, `photo_size_bytes`, `photo_expires_at`, `photo_purged_at`, `clock_skew_seconds`.
+- **Composite B-Tree Indexes:** `attendances_sandbox_ts_id_idx (sandbox_token, server_timestamp, id)` (verified via PostgreSQL 16 `EXPLAIN (ANALYZE, BUFFERS)` in CI for backward index scans with zero sort) and `attendances_vault_purge_idx (photo_purged_at, photo_expires_at)`.

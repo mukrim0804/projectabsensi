@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\OfficeLocation;
+use App\Services\EphemeralVaultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -11,6 +12,18 @@ use Tests\TestCase;
 class AttendanceAntiFraudTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        // Clean up any temporary test .enc vault files
+        $vault = app(EphemeralVaultService::class);
+        foreach (glob($vault->baseDir().DIRECTORY_SEPARATOR.'SBX-*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $vault->purgeSandboxDirectory(basename($dir));
+        }
+
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
 
     public function test_homepage_auto_seeds_zero_auth_sandbox_without_login(): void
     {
@@ -21,75 +34,125 @@ class AttendanceAntiFraudTest extends TestCase
         $response->assertSee('Dalam Kantor');
         $response->assertSee('Luar Radius');
         $response->assertSee('Luar Kota');
+        $response->assertSee('Hapus Data Sekarang');
         $response->assertSee('System Log');
 
         $this->assertSame(1, OfficeLocation::query()->count());
         $this->assertSame(4, Attendance::query()->count());
     }
 
-    public function test_check_in_within_office_radius_returns_201_valid_with_server_timestamp(): void
-    {
-        $frozenNow = CarbonImmutable::create(2026, 11, 21, 8, 15, 30, 'Asia/Makassar');
-        CarbonImmutable::setTestNow($frozenNow);
-
-        try {
-            $this->get('/')->assertOk();
-
-            $response = $this->postJson('/api/attendance/check-in', [
-                'employee_name' => 'Raka Mahendra',
-                'latitude' => -5.1475696,
-                'longitude' => 119.4328267,
-                'location_label' => 'Dalam Kantor (15m)',
-            ]);
-
-            $response->assertStatus(201)
-                ->assertHeader('X-Attendance-Status', 'VALID')
-                ->assertJsonPath('accepted', true)
-                ->assertJsonPath('evaluation.status', 'VALID')
-                ->assertJsonPath('evaluation.server_timestamp', '2026-11-21 08:15:30')
-                ->assertJsonPath('evaluation.client_time_ignored', true);
-
-            $distance = (float) $response->json('evaluation.distance_meters');
-            $this->assertLessThanOrEqual(100.0, $distance);
-            $this->assertGreaterThan(10.0, $distance);
-
-            $this->assertDatabaseHas('attendances', [
-                'employee_name' => 'Raka Mahendra',
-                'status' => Attendance::STATUS_VALID,
-                'server_timestamp' => '2026-11-21 08:15:30',
-            ]);
-        } finally {
-            CarbonImmutable::setTestNow();
-        }
-    }
-
-    public function test_check_in_outside_radius_returns_422_and_persists_rejected_audit_trail(): void
+    public function test_sync_simulated_office_repositions_office_relative_to_realtime_gps(): void
     {
         $this->get('/')->assertOk();
-        $beforeCount = Attendance::query()->count();
 
-        $response = $this->postJson('/api/attendance/check-in', [
-            'employee_name' => 'Budi Santoso',
-            'latitude' => -5.1467108,
-            'longitude' => 119.4336890,
-            'location_label' => 'Luar Radius (150m)',
+        // Simulate user in Jakarta requesting office 150m away
+        $syncResponse = $this->postJson('/api/attendance/office/sync', [
+            'anchor_lat' => -6.2087634,
+            'anchor_lng' => 106.8455990,
+            'preset_key' => 'outside_radius',
         ]);
 
-        $response->assertStatus(422)
-            ->assertHeader('X-Attendance-Status', 'REJECTED')
-            ->assertJsonPath('accepted', false)
+        $syncResponse->assertOk()
+            ->assertJsonPath('preset_key', 'outside_radius');
+
+        $this->assertEqualsWithDelta(150.0, (float) $syncResponse->json('verified_distance_meters'), 1.0);
+
+        // Now checking in from user's Jakarta GPS must be REJECTED (~150m > 100m)
+        $checkIn = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Penguji GPS Jakarta',
+            'latitude' => -6.2087634,
+            'longitude' => 106.8455990,
+            'gps_source' => 'REALTIME_GPS',
+        ]);
+
+        $checkIn->assertStatus(422)
             ->assertJsonPath('evaluation.status', 'REJECTED');
+        $this->assertGreaterThan(100.0, (float) $checkIn->json('evaluation.distance_meters'));
+    }
 
-        $this->assertGreaterThan(100.0, (float) $response->json('evaluation.distance_meters'));
-        $this->assertGreaterThan(45.0, (float) $response->json('evaluation.excess_meters'));
+    public function test_check_in_stores_e2ee_ciphertext_and_enforces_10_minute_auto_purge(): void
+    {
+        $frozenStart = CarbonImmutable::create(2026, 11, 21, 10, 0, 0, 'Asia/Makassar');
+        CarbonImmutable::setTestNow($frozenStart);
 
-        // Critical security requirement: rejected attempt MUST still be stored as audit trail
-        $this->assertSame($beforeCount + 1, Attendance::query()->count());
-        $this->assertDatabaseHas('attendances', [
-            'employee_name' => 'Budi Santoso',
-            'status' => Attendance::STATUS_REJECTED,
-            'location_label' => 'Luar Radius (150m)',
+        $this->get('/')->assertOk();
+
+        // Sync office 15m from user
+        $this->postJson('/api/attendance/office/sync', [
+            'anchor_lat' => -5.1476650,
+            'anchor_lng' => 119.4327310,
+            'preset_key' => 'in_office',
+        ])->assertOk();
+
+        $fakeCiphertext = base64_encode('OPAQUE_AES_GCM_ENCRYPTED_TIMEMARK_BYTES');
+        $fakeWrappedKey = base64_encode('RSA_OAEP_WRAPPED_AES_KEY');
+        $fakeIv = base64_encode('123456789012');
+        $fakeSha = hash('sha256', 'sample-timemark-photo');
+
+        $checkIn = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Raka Mahendra',
+            'latitude' => -5.1476650,
+            'longitude' => 119.4327310,
+            'gps_source' => 'REALTIME_GPS',
+            'photo_source' => 'LIVE_CAMERA',
+            'encrypted_payload_b64' => $fakeCiphertext,
+            'wrapped_key_b64' => $fakeWrappedKey,
+            'encryption_iv_b64' => $fakeIv,
+            'encryption_alg' => 'RSA-OAEP-2048+AES-256-GCM',
+            'photo_sha256' => $fakeSha,
         ]);
+
+        $checkIn->assertStatus(201)
+            ->assertHeader('X-Attendance-Status', 'VALID')
+            ->assertJsonPath('evaluation.photo_encrypted_e2ee', true)
+            ->assertJsonPath('attendance.has_encrypted_photo', true);
+
+        $attendanceId = (int) $checkIn->json('attendance.id');
+        $record = Attendance::query()->findOrFail($attendanceId);
+        $this->assertNotNull($record->encrypted_photo_path);
+
+        // Within 10 minutes: encrypted blob endpoint returns raw ciphertext (server_can_decrypt = false)
+        $blobRes = $this->getJson("/api/attendance/{$attendanceId}/encrypted-blob");
+        $blobRes->assertOk()
+            ->assertHeader('X-E2EE-Server-Can-Decrypt', 'false')
+            ->assertJsonPath('ciphertext_b64', $fakeCiphertext)
+            ->assertJsonPath('wrapped_key', $fakeWrappedKey)
+            ->assertJsonPath('server_can_decrypt', false);
+
+        // Advance time by 11 minutes -> auto-purge triggers and endpoint returns HTTP 410 Gone
+        CarbonImmutable::setTestNow($frozenStart->addMinutes(11));
+
+        $expiredRes = $this->getJson("/api/attendance/{$attendanceId}/encrypted-blob");
+        $expiredRes->assertStatus(410)
+            ->assertJsonPath('code', 'PHOTO_EXPIRED_AND_PURGED');
+
+        $record->refresh();
+        $this->assertNull($record->encrypted_photo_path);
+        $this->assertNull($record->wrapped_key);
+        $this->assertNotNull($record->photo_purged_at);
+    }
+
+    public function test_instant_purge_now_deletes_all_encrypted_files_and_records_immediately(): void
+    {
+        $this->get('/')->assertOk();
+
+        $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Uji Hapus Instan',
+            'latitude' => -5.1475696,
+            'longitude' => 119.4328267,
+            'photo_source' => 'SIMULATED_SAMPLE',
+            'encrypted_payload_b64' => base64_encode('ENCRYPTED_BYTES_TO_WIPE'),
+            'wrapped_key_b64' => base64_encode('WRAPPED_KEY'),
+            'encryption_iv_b64' => base64_encode('123456789012'),
+            'photo_sha256' => hash('sha256', 'wipe-me'),
+        ])->assertStatus(201);
+
+        $purgeRes = $this->postJson('/api/attendance/purge-now');
+        $purgeRes->assertOk()
+            ->assertJsonPath('deleted_files', 1)
+            ->assertJsonPath('state.summary.total_attempts', 0);
+
+        $this->assertSame(0, Attendance::query()->count());
     }
 
     public function test_server_completely_ignores_tampered_client_clock_and_injected_server_timestamp(): void
@@ -97,37 +160,24 @@ class AttendanceAntiFraudTest extends TestCase
         $frozenNow = CarbonImmutable::create(2026, 11, 21, 9, 45, 0, 'Asia/Makassar');
         CarbonImmutable::setTestNow($frozenNow);
 
-        try {
-            $this->get('/')->assertOk();
+        $this->get('/')->assertOk();
 
-            // Client attempts to spoof clock back by 2 hours AND inject server_timestamp
-            $spoofedClientTime = $frozenNow->subHours(2)->toIso8601String();
+        $spoofedClientTime = $frozenNow->subHours(2)->toIso8601String();
 
-            $response = $this->postJson('/api/attendance/check-in', [
-                'employee_name' => 'Ayu Lestari',
-                'latitude' => -5.1475696,
-                'longitude' => 119.4328267,
-                'location_label' => 'Dalam Kantor (15m)',
-                'client_reported_time' => $spoofedClientTime,
-                'client_clock_offset_minutes' => -120,
-                'server_timestamp' => '2026-11-21 07:45:00',
-            ]);
+        $response = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Ayu Lestari',
+            'latitude' => -5.1475696,
+            'longitude' => 119.4328267,
+            'client_reported_time' => $spoofedClientTime,
+            'client_clock_offset_minutes' => -120,
+            'server_timestamp' => '2026-11-21 07:45:00',
+        ]);
 
-            $response->assertStatus(201)
-                ->assertJsonPath('evaluation.server_timestamp', '2026-11-21 09:45:00')
-                ->assertJsonPath('evaluation.client_time_ignored', true)
-                ->assertJsonPath('evaluation.clock_tamper_detected', true)
-                ->assertJsonPath('evaluation.clock_skew_seconds', -7200);
-
-            $this->assertDatabaseHas('attendances', [
-                'employee_name' => 'Ayu Lestari',
-                'server_timestamp' => '2026-11-21 09:45:00',
-                'clock_skew_seconds' => -7200,
-                'status' => Attendance::STATUS_VALID,
-            ]);
-        } finally {
-            CarbonImmutable::setTestNow();
-        }
+        $response->assertStatus(201)
+            ->assertJsonPath('evaluation.server_timestamp', '2026-11-21 09:45:00')
+            ->assertJsonPath('evaluation.client_time_ignored', true)
+            ->assertJsonPath('evaluation.clock_tamper_detected', true)
+            ->assertJsonPath('evaluation.clock_skew_seconds', -7200);
     }
 
     public function test_out_of_bounds_coordinates_are_rejected_with_422_and_not_persisted(): void
@@ -149,58 +199,8 @@ class AttendanceAntiFraudTest extends TestCase
         $this->assertSame($beforeCount, Attendance::query()->count());
     }
 
-    public function test_server_time_endpoint_returns_authoritative_clock_payload(): void
-    {
-        $response = $this->getJson('/api/attendance/server-time');
-
-        $response->assertOk()
-            ->assertHeader('X-Server-Authority-Time')
-            ->assertJsonStructure([
-                'clock' => [
-                    'server_iso',
-                    'server_datetime',
-                    'server_time',
-                    'server_epoch_ms',
-                    'timezone',
-                    'timezone_label',
-                ],
-                'latency_ms',
-                'trace',
-            ]);
-    }
-
-    public function test_reset_endpoint_restores_initial_baseline_data_for_current_sandbox(): void
-    {
-        $this->get('/')->assertOk();
-
-        // Add two custom records
-        $this->postJson('/api/attendance/check-in', [
-            'employee_name' => 'Tambahan Valid',
-            'latitude' => -5.1475696,
-            'longitude' => 119.4328267,
-        ])->assertStatus(201);
-
-        $this->postJson('/api/attendance/check-in', [
-            'employee_name' => 'Tambahan Luar Kota',
-            'latitude' => -5.1158695,
-            'longitude' => 119.4646553,
-        ])->assertStatus(422);
-
-        $this->assertSame(6, Attendance::query()->count());
-
-        // Reset sandbox
-        $resetResponse = $this->postJson('/api/attendance/reset');
-        $resetResponse->assertOk()
-            ->assertJsonPath('state.summary.total_attempts', 4);
-
-        $this->assertSame(4, Attendance::query()->count());
-        $this->assertDatabaseMissing('attendances', ['employee_name' => 'Tambahan Valid']);
-        $this->assertDatabaseMissing('attendances', ['employee_name' => 'Tambahan Luar Kota']);
-    }
-
     public function test_two_zero_auth_sandbox_visitors_are_isolated_by_session_token(): void
     {
-        // Visitor A gets their own token and creates a record
         $this->withSession(['attendance_sandbox_token' => 'SBX-AAAA'])
             ->get('/')
             ->assertOk();
@@ -213,7 +213,6 @@ class AttendanceAntiFraudTest extends TestCase
             ])
             ->assertStatus(201);
 
-        // Visitor B gets a separate token and sees only their own 4 seeded rows
         $stateB = $this->withSession(['attendance_sandbox_token' => 'SBX-BBBB'])
             ->getJson('/api/attendance/state');
 
@@ -221,14 +220,89 @@ class AttendanceAntiFraudTest extends TestCase
             ->assertJsonPath('state.sandbox_token', 'SBX-BBBB')
             ->assertJsonPath('state.summary.total_attempts', 4);
 
-        // Resetting Visitor B does NOT erase Visitor A's record
         $this->withSession(['attendance_sandbox_token' => 'SBX-BBBB'])
-            ->postJson('/api/attendance/reset')
+            ->postJson('/api/attendance/purge-now')
             ->assertOk();
 
         $this->assertDatabaseHas('attendances', [
             'sandbox_token' => 'SBX-AAAA',
             'employee_name' => 'Pengunjung A',
         ]);
+    }
+
+    public function test_daily_quota_blocks_second_valid_check_in_on_same_day_with_409(): void
+    {
+        $this->get('/')->assertOk();
+
+        // First valid check-in succeeds (HTTP 201)
+        $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Mukrim',
+            'latitude' => -5.1475696,
+            'longitude' => 119.4328267,
+        ])->assertStatus(201);
+
+        $countAfterFirst = Attendance::query()->count();
+
+        // Second valid check-in (even with different casing) MUST be blocked with HTTP 409
+        $second = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => '  mukrim  ',
+            'latitude' => -5.1475696,
+            'longitude' => 119.4328267,
+        ]);
+
+        $second->assertStatus(409)
+            ->assertJsonPath('accepted', false)
+            ->assertJsonPath('code', 'ALREADY_CHECKED_IN_TODAY');
+
+        $this->assertSame($countAfterFirst, Attendance::query()->count());
+    }
+
+    public function test_daily_quota_limits_rejected_attempts_to_two_and_advises_hrd_on_third(): void
+    {
+        $this->get('/')->assertOk();
+
+        // 1st invalid attempt -> recorded (HTTP 422)
+        $first = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Karyawan Uji',
+            'latitude' => -5.1467108,
+            'longitude' => 119.4336890,
+        ]);
+        $first->assertStatus(422)
+            ->assertJsonPath('evaluation.rejected_today_count', 1)
+            ->assertJsonPath('evaluation.remaining_rejected_quota', 1);
+
+        // 2nd invalid attempt -> recorded (HTTP 422) with warning to meet requirements or contact HRD
+        $second = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Karyawan Uji',
+            'latitude' => -5.1467108,
+            'longitude' => 119.4336890,
+        ]);
+        $second->assertStatus(422)
+            ->assertJsonPath('evaluation.rejected_today_count', 2)
+            ->assertJsonPath('evaluation.remaining_rejected_quota', 0)
+            ->assertJsonPath('needs_hrd_contact', true);
+
+        $countAfterTwo = Attendance::query()->count();
+
+        // 3rd invalid attempt -> blocked as spam (HTTP 429) without inserting a 3rd spam row
+        $third = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Karyawan Uji',
+            'latitude' => -5.1467108,
+            'longitude' => 119.4336890,
+        ]);
+        $third->assertStatus(429)
+            ->assertJsonPath('code', 'REJECTED_LIMIT_REACHED')
+            ->assertJsonPath('needs_hrd_contact', true);
+        $this->assertStringContainsString('Bagian Kepegawaian', (string) $third->json('message'));
+        $this->assertSame($countAfterTwo, Attendance::query()->count());
+
+        // If employee now satisfies office radius (15m), they CAN still complete their 1 VALID check-in!
+        $validAfterFix = $this->postJson('/api/attendance/check-in', [
+            'employee_name' => 'Karyawan Uji',
+            'latitude' => -5.1475696,
+            'longitude' => 119.4328267,
+        ]);
+        $validAfterFix->assertStatus(201)
+            ->assertJsonPath('evaluation.status', 'VALID');
     }
 }

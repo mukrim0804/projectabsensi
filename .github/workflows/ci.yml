@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+      - feat/v2
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-postgres:
+    name: Backend & PostgreSQL 16
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: geofield_test
+          POSTGRES_USER: geofield
+          POSTGRES_PASSWORD: geofield_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U geofield -d geofield_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: geofield_test
+      DB_USERNAME: geofield
+      DB_PASSWORD: geofield_secret
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3 with PostgreSQL driver
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, bcmath, xml, curl, dom
+          coverage: none
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: Lint PHP syntax
+        run: |
+          find app config database routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Check Vanilla JS syntax
+        run: node --check public/js/attendance.js
+
+      - name: Run migrations on PostgreSQL 16
+        run: php artisan migrate --force
+
+      - name: Verify EXPLAIN (ANALYZE, BUFFERS) on PostgreSQL 16
+        run: |
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          use Illuminate\Support\Facades\DB;
+
+          $now = new DateTimeImmutable('2026-12-09 10:00:00', new DateTimeZone('Asia/Makassar'));
+          $nowStr = $now->format('Y-m-d H:i:s');
+
+          DB::transaction(function () use ($now, $nowStr): void {
+              $tokens = ['SBX-BENCH'];
+              for ($i = 1; $i <= 49; $i++) {
+                  $tokens[] = sprintf('SBX-%04d', $i);
+              }
+
+              foreach ($tokens as $idx => $token) {
+                  $officeId = DB::table('office_locations')->insertGetId([
+                      'sandbox_token' => $token,
+                      'name' => 'GeoField Office #' . $idx,
+                      'latitude' => -5.1476650,
+                      'longitude' => 119.4327310,
+                      'radius_meters' => 100,
+                      'created_at' => $nowStr,
+                      'updated_at' => $nowStr,
+                  ]);
+
+                  $batch = [];
+                  for ($j = 0; $j < 40; $j++) {
+                      $ts = $now->modify("-{$j} minutes")->format('Y-m-d H:i:s');
+                      $batch[] = [
+                          'sandbox_token' => $token,
+                          'office_id' => $officeId,
+                          'employee_name' => "Employee {$j}",
+                          'submitted_lat' => -5.1475696,
+                          'submitted_lng' => 119.4328267,
+                          'distance_meters' => ($j % 3 === 0) ? 150.25 : 14.80,
+                          'server_timestamp' => $ts,
+                          'status' => ($j % 3 === 0) ? 'REJECTED' : 'VALID',
+                          'location_label' => 'Benchmark',
+                          'gps_source' => 'REALTIME_GPS',
+                          'photo_source' => 'NONE',
+                          'photo_size_bytes' => 0,
+                          'clock_skew_seconds' => 0,
+                          'created_at' => $nowStr,
+                          'updated_at' => $nowStr,
+                      ];
+                  }
+                  DB::table('attendances')->insert($batch);
+              }
+          });
+
+          DB::statement('ANALYZE attendances');
+
+          $planRows = DB::select("
+              EXPLAIN (ANALYZE, BUFFERS)
+              SELECT id, sandbox_token, office_id, employee_name, distance_meters, server_timestamp, status
+              FROM attendances
+              WHERE sandbox_token = 'SBX-BENCH'
+              ORDER BY server_timestamp DESC, id DESC
+              LIMIT 50
+          ");
+
+          $planText = implode("\n", array_map(fn ($r) => $r->{'QUERY PLAN'}, $planRows));
+          echo "=== PostgreSQL 16 EXPLAIN (ANALYZE, BUFFERS) ===\n";
+          echo $planText . "\n";
+
+          if (! str_contains($planText, 'Index Scan')) {
+              fwrite(STDERR, "Expected Index Scan on attendances_sandbox_ts_id_idx, got:\n{$planText}\n");
+              exit(1);
+          }
+
+          if (str_contains($planText, 'Seq Scan')) {
+              fwrite(STDERR, "Unexpected Seq Scan on attendances:\n{$planText}\n");
+              exit(1);
+          }
+
+          echo "Verified: PostgreSQL 16 uses indexed backward scan with zero Seq Scan.\n";
+          PHP
+
+      - name: Reset PostgreSQL 16 test schema
+        run: php artisan migrate:fresh --force
+
+      - name: Run full PHPUnit suite on PostgreSQL 16
+        run: vendor/bin/phpunit --testdox
+
+  docker-build:
+    name: Docker Non-Root Build & Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build multi-stage production app image
+        run: docker build --target app -t geofield-perimeter:ci .
+
+      - name: Smoke-test non-root UID, PHP extensions, and php-fpm -t
+        run: |
+          docker run --rm -i --entrypoint sh geofield-perimeter:ci -eu <<'EOF'
+          echo "Container identity: $(id)"
+          test "$(id -u)" = "1000"
+          php -v
+          php -r '
+            $required = ["pdo_pgsql", "pdo_mysql", "mbstring", "bcmath", "intl", "Zend OPcache"];
+            foreach ($required as $ext) {
+              if (! extension_loaded($ext)) {
+                fwrite(STDERR, "Missing required extension: {$ext}\n");
+                exit(1);
+              }
+            }
+            echo "All required PHP extensions verified: " . implode(", ", $required) . "\n";
+          '
+          php-fpm -t
+          test -f /var/www/html/vendor/autoload.php
+          test -f /var/www/html/public/js/attendance.js
+          php artisan --version
+          EOF

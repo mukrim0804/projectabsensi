@@ -1,5 +1,6 @@
 <?php
 
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -124,6 +125,20 @@ return [
             'driver' => 'errorlog',
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+        ],
+
+        'attendance_json' => [
+            'driver' => 'monolog',
+            'level' => env('ATTENDANCE_LOG_LEVEL', env('LOG_LEVEL', 'info')),
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => env('ATTENDANCE_LOG_STREAM', storage_path('logs/attendance-security.jsonl')),
+            ],
+            'formatter' => JsonFormatter::class,
+            'formatter_with' => [
+                'includeStacktraces' => false,
+            ],
+            'processors' => [PsrLogMessageProcessor::class],
         ],
 
         'null' => [
